@@ -15,6 +15,7 @@
 
 const QString CSV_FILENAME_EXTENSION ("csv");
 const QString TSV_FILENAME_EXTENSION ("tsv");
+const QString XLSX_FILENAME_EXTENSION ("xlsx");
 
 ExportToFile::ExportToFile()
 {
@@ -60,6 +61,11 @@ QString ExportToFile::fileExtensionTsv () const
   return TSV_FILENAME_EXTENSION;
 }
 
+QString ExportToFile::fileExtensionXlsx () const
+{
+  return XLSX_FILENAME_EXTENSION;
+}
+
 QString ExportToFile::filterCsv () const
 {
   return QString ("Text CSV (*.%1)")
@@ -70,4 +76,10 @@ QString ExportToFile::filterTsv () const
 {
   return QString ("Text TSV (*.%1)")
       .arg (TSV_FILENAME_EXTENSION);
+}
+
+QString ExportToFile::filterXlsx () const
+{
+  return QString ("Microsoft Excel XLSX (*.%1)")
+      .arg (XLSX_FILENAME_EXTENSION);
 }

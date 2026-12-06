@@ -327,6 +327,7 @@ HEADERS  += \
     src/Export/ExportValuesOrdinal.h \
     src/Export/ExportValuesXOrY.h \
     src/Export/ExportXThetaValuesMergedFunctions.h \
+    src/Export/ExportXlsx.h \
     src/FileCmd/FileCmdAbstract.h \
     src/FileCmd/FileCmdClose.h \
     src/FileCmd/FileCmdExport.h \
@@ -543,6 +544,7 @@ HEADERS  += \
     src/Window/WindowModelBase.h \    
     src/Window/WindowTable.h \
     src/util/Xml.h \
+    src/util/ZipWriter.h \
     src/Zoom/ZoomControl.h \
     src/Zoom/ZoomFactor.h \
     src/Zoom/ZoomFactorInitial.h \
@@ -783,6 +785,7 @@ SOURCES += \
     src/Export/ExportToClipboard.cpp \
     src/Export/ExportToFile.cpp \
     src/Export/ExportXThetaValuesMergedFunctions.cpp \
+    src/Export/ExportXlsx.cpp \
     src/FileCmd/FileCmdAbstract.cpp \
     src/FileCmd/FileCmdClose.cpp \
     src/FileCmd/FileCmdExport.cpp \
@@ -986,6 +989,7 @@ SOURCES += \
     src/Window/WindowModelBase.cpp \
     src/Window/WindowTable.cpp \    
     src/util/Xml.cpp \
+    src/util/ZipWriter.cpp \
     src/Zoom/ZoomLabels.cpp \
     src/Zoom/ZoomTransition.cpp \
     src/util/ZValues.cpp

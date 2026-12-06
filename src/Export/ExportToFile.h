@@ -42,11 +42,17 @@ public:
   /// File extension for tsv export files
   QString fileExtensionTsv () const;
 
+  /// File extension for xlsx export files
+  QString fileExtensionXlsx () const;
+
   /// QFileDialog filter for CSV files
   QString filterCsv () const;
 
   /// QFileDialog filter for TSV files
   QString filterTsv () const;
+
+  /// QFileDialog filter for XLSX files
+  QString filterXlsx () const;
 
 };
 

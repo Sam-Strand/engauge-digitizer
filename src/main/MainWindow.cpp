@@ -51,6 +51,7 @@
 #include "ExportFileExtensionOverride.h"
 #include "ExportImageForRegression.h"
 #include "ExportToFile.h"
+#include "ExportXlsx.h"
 #include "FileCmdScript.h"
 #include "FittingCurve.h"
 #include "FittingWindow.h"
@@ -483,11 +484,42 @@ void MainWindow::fileExport(const QString &fileName,
     DocumentModelExportFormat modelExportFormat = extensionOverride.modelExportOverride (m_cmdMediator->document().modelExport(),
                                                                                          exportStrategy,
                                                                                          fileName);
-    exportStrategy.exportToFile (modelExportFormat,
-                                 m_cmdMediator->document(),
-                                 m_modelMainWindow,
-                                 transformation (),
-                                 str);
+
+    if (fileName.toLower().endsWith (".xlsx")) {
+
+      // XLSX: генерируем текст с табуляцией (она не встречается в данных), затем упаковываем строки в XLSX
+      DocumentModelExportFormat modelXlsx = modelExportFormat;
+      modelXlsx.setDelimiter (EXPORT_DELIMITER_TAB);
+
+      QString text;
+      QTextStream strXlsx (&text);
+      exportStrategy.exportToFile (modelXlsx,
+                                   m_cmdMediator->document(),
+                                   m_modelMainWindow,
+                                   transformation (),
+                                   strXlsx);
+
+      QList<QStringList> rows;
+      const QStringList lines = text.split ('\n');
+      for (int i = 0; i < lines.size (); i++) {
+        QString line = lines.at (i);
+        if (!line.isEmpty ()) {
+          rows << line.split ('\t');
+        }
+      }
+
+      ExportXlsx xlsx;
+      xlsx.setRows (rows);
+      xlsx.writeToDevice (file);
+
+    } else {
+
+      exportStrategy.exportToFile (modelExportFormat,
+                                   m_cmdMediator->document(),
+                                   m_modelMainWindow,
+                                   transformation (),
+                                   str);
+    }
 
     m_isDocumentExported = true; // Remember that export was performed
 
@@ -2515,9 +2547,10 @@ void MainWindow::slotFileExport ()
       fileName = fileNameForExportOnly ();
     } else {
 
-      QString filter = QString ("%1;;%2;;All files (*.*)")
+      QString filter = QString ("%1;;%2;;%3;;All files (*.*)")
                        .arg (exportStrategy.filterCsv ())
-                       .arg (exportStrategy.filterTsv ());
+                       .arg (exportStrategy.filterTsv ())
+                       .arg (exportStrategy.filterXlsx ());
 
       // OSX sandbox requires, for the default, a non-empty filename
       QString defaultFileName = QString ("%1/%2.%3")
