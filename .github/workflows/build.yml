@@ -13,21 +13,24 @@ permissions:
 jobs:
   linux:
     name: Linux (deb + rpm)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
+    container: debian:13
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git \
+            ca-certificates \
             qt6-base-dev \
             qt6-tools-dev \
             libfftw3-dev \
             qt6-documentation-tools \
             rpm \
             dpkg-dev
+
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Build
         run: |
