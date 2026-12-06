@@ -125,7 +125,8 @@ jobs:
 
       - name: Deploy and create dmg
         run: |
-          APP="bin/Engauge Digitizer.app"
+          APP="$(find . -maxdepth 2 -name '*.app' -type d | head -n 1)"
+          echo "Deploying: $APP"
           macdeployqt "$APP" -dmg
           mkdir -p artifacts
           find . -name '*.dmg' -exec cp {} artifacts/ \;
