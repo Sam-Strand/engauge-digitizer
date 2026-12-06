@@ -55,14 +55,19 @@ if [ -f bin/documentation/engauge.qhc ]; then
 fi
 
 # --- .deb ---------------------------------------------------------------------
-# Зависимости вычисляются автоматически из бинарника; при неудаче — запасной список.
+# Зависимости вычисляются автоматически из бинарника через dpkg-shlibdeps.
+# Ему нужен debian/control, поэтому создаём временный. При неудаче — полный запасной список.
 DEPENDS=""
 if command -v dpkg-shlibdeps >/dev/null 2>&1; then
-  SHLIB_OUT="$(dpkg-shlibdeps -O "$STAGE/usr/bin/engauge" 2>/dev/null || true)"
+  SHLIB_TMP="$(mktemp -d)"
+  mkdir -p "$SHLIB_TMP/debian"
+  printf 'Source: %s\nPackage: %s\nArchitecture: %s\nDepends: ${shlibs:Depends}\n' "$PKG" "$PKG" "$DEB_ARCH" > "$SHLIB_TMP/debian/control"
+  SHLIB_OUT="$(cd "$SHLIB_TMP" && dpkg-shlibdeps -O "$STAGE/usr/bin/engauge" 2>/dev/null || true)"
+  rm -rf "$SHLIB_TMP"
   DEPENDS="$(printf '%s\n' "$SHLIB_OUT" | sed -n 's/^shlibs:Depends=//p')"
 fi
 if [ -z "$DEPENDS" ]; then
-  DEPENDS="libc6, libstdc++6, libfftw3-double3, libqt6core6, libqt6gui6, libqt6widgets6, libqt6printsupport6, libqt6xml6, libqt6network6"
+  DEPENDS="libc6, libstdc++6, libfftw3-double3, libqt6core6t64, libqt6gui6t64, libqt6widgets6t64, libqt6printsupport6t64, libqt6xml6t64, libqt6network6t64, libqt6dbus6t64, libqt6help6t64"
 fi
 
 cat > "$STAGE/DEBIAN/control" <<EOF
