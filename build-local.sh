@@ -15,8 +15,8 @@ set -euo pipefail
 MODE="${1:-all}"
 VERSION="${2:-}"
 
-# lrelease в Debian лежит в /usr/lib/qt6/bin, которого нет в PATH
-export PATH="/usr/lib/qt6/bin:$PATH"
+# lrelease и qhelpgenerator в Debian лежат вне PATH
+export PATH="/usr/lib/qt6/bin:/usr/lib/qt6/libexec:$PATH"
 
 build() {
   qmake6 engauge.pro CONFIG+=log4cpp_null

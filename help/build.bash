@@ -52,8 +52,9 @@ fi
 # AND ../bin/documentation (with different sizes) so we build into the local directory.
 # Outputs:
 #   engauge.qch 3MB binary file
-#   engauge.qhc 32K SQLite file
-qhelpgenerator engauge.qhp
+#   engauge.qhc collection (SQLite) file
+# qhelpgenerator on the .qhcp generates BOTH the .qch and the .qhc collection
+qhelpgenerator engauge.qhcp
 
 # Move to target directory which is relative to the help subdirectory. OSX does not use qhc file
 mkdir -p $DESTDIR
