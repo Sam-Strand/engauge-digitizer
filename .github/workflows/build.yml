@@ -39,9 +39,8 @@ jobs:
 
       - name: Package deb and rpm
         run: |
-          VERSION="$(git describe --tags --always 2>/dev/null || echo v0.0.0)"
-          VERSION="${VERSION#v}"
-          VERSION="${VERSION//-/.}"
+          VERSION="$(grep -oE 'VERSION_NUMBER = "[^"]+"' src/util/Version.cpp | sed 's/.*"\(.*\)"/\1/')"
+          VERSION="${VERSION}.$(git rev-parse --short=7 HEAD)"
           bash packaging/build-packages.sh "$VERSION" amd64
 
       - name: Upload packages
@@ -118,7 +117,7 @@ jobs:
       - name: Build
         run: |
           export FFTW_HOME="$(brew --prefix fftw)"
-          qmake6 engauge.pro CONFIG+=release CONFIG+=log4cpp_null
+          qmake6 "QMAKE_CXXFLAGS+=-Wno-implicit-function-declaration" engauge.pro CONFIG+=release CONFIG+=log4cpp_null
           make -j"$(sysctl -n hw.ncpu)"
 
       - name: Deploy and create dmg

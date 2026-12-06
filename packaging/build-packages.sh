@@ -82,6 +82,9 @@ EOF
 
 dpkg-deb --build --root-owner-group "$STAGE" "$OUT/${PKG}_${VERSION}_${DEB_ARCH}.deb"
 
+# Убираем deb-специфичную папку, иначе rpmbuild посчитает /DEBIAN/control «неупакованным файлом»
+rm -rf "$STAGE/DEBIAN"
+
 # --- .rpm ---------------------------------------------------------------------
 RPM_TOPDIR="$HOME/rpmbuild"
 mkdir -p "$RPM_TOPDIR"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
