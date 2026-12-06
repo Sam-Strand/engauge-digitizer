@@ -2543,6 +2543,7 @@ void MainWindow::slotFileExport ()
     ExportToFile exportStrategy;
 
     QString fileName;
+    QString selectedFilter;
     if (m_isExportOnly) {
       fileName = fileNameForExportOnly ();
     } else {
@@ -2562,7 +2563,7 @@ void MainWindow::slotFileExport ()
       // Запоминаем последний выбранный фильтр, чтобы не сбрасывать его на CSV
       QSettings settings (SETTINGS_ENGAUGE, SETTINGS_DIGITIZER);
       settings.beginGroup (SETTINGS_GROUP_EXPORT);
-      QString selectedFilter = settings.value (SETTINGS_EXPORT_LAST_FILTER, filterCsv).toString ();
+      selectedFilter = settings.value (SETTINGS_EXPORT_LAST_FILTER, filterCsv).toString ();
       settings.endGroup ();
       if (!filter.contains (selectedFilter)) {
         selectedFilter = filterCsv;
