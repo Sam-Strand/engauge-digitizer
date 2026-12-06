@@ -1,11 +1,8 @@
 name: CI build test
 
 on:
-  push:
-    branches:
-      - master
-      - gh-actions-test
   pull_request:
+  workflow_dispatch:
 
 env:
   DISPLAY: ':99.0'
