@@ -9,7 +9,7 @@
 #
 # Требует один раз установить зависимости:
 #   sudo apt install -y build-essential git qt6-base-dev qt6-tools-dev \
-#       libfftw3-dev qt6-documentation-tools qt6-l10n-tools rpm dpkg-dev
+#       libfftw3-dev qt6-documentation-tools qt6-l10n-tools dpkg-dev
 set -euo pipefail
 
 MODE="${1:-all}"
@@ -37,7 +37,7 @@ package() {
     ver="$(grep -oE 'VERSION_NUMBER = "[^"]+"' src/util/Version.cpp | sed 's/.*"\(.*\)"/\1/')"
     ver="${ver}.$(git rev-parse --short=7 HEAD 2>/dev/null || echo dev)"
   fi
-  bash packaging/build-packages.sh "$ver" amd64
+  bash packaging/build-packages.sh "$ver" amd64 deb
 }
 
 case "$MODE" in

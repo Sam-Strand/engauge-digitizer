@@ -12,8 +12,9 @@
 #   deb-arch архитектура Debian: amd64, arm64, i386, ...
 set -euo pipefail
 
-VERSION="${1:?usage: build-packages.sh <version> <deb-arch>}"
+VERSION="${1:?usage: build-packages.sh <version> <deb-arch> [deb|both]}"
 DEB_ARCH="${2:-amd64}"
+FORMAT="${3:-both}"
 
 case "$DEB_ARCH" in
   amd64) RPM_ARCH=x86_64 ;;
@@ -93,10 +94,11 @@ EOF
 
 dpkg-deb --build --root-owner-group "$STAGE" "$OUT/${PKG}_${VERSION}_${DEB_ARCH}.deb"
 
-# Убираем deb-специфичную папку, иначе rpmbuild посчитает /DEBIAN/control «неупакованным файлом»
-rm -rf "$STAGE/DEBIAN"
-
 # --- .rpm ---------------------------------------------------------------------
+if [ "$FORMAT" != "deb" ]; then
+  # Убираем deb-специфичную папку, иначе rpmbuild посчитает /DEBIAN/control «неупакованным файлом»
+  rm -rf "$STAGE/DEBIAN"
+
 RPM_TOPDIR="$HOME/rpmbuild"
 mkdir -p "$RPM_TOPDIR"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 
@@ -138,6 +140,7 @@ rpmbuild -bb "$SPEC" \
   --buildroot "$STAGE"
 
 cp "$RPM_TOPDIR"/RPMS/*/*.rpm "$OUT/"
+fi
 
 echo "Packages written to $OUT"
 ls -l "$OUT"
