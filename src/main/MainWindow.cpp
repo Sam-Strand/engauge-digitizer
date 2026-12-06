@@ -2547,8 +2547,9 @@ void MainWindow::slotFileExport ()
       fileName = fileNameForExportOnly ();
     } else {
 
+      QString filterCsv = exportStrategy.filterCsv ();
       QString filter = QString ("%1;;%2;;%3;;All files (*.*)")
-                       .arg (exportStrategy.filterCsv ())
+                       .arg (filterCsv)
                        .arg (exportStrategy.filterTsv ())
                        .arg (exportStrategy.filterXlsx ());
 
@@ -2557,17 +2558,32 @@ void MainWindow::slotFileExport ()
                                 .arg (directoryPersist.getDirectoryExportSave().path ())
                                 .arg (m_currentFile)
                                 .arg (exportStrategy.fileExtensionCsv ());
+
+      // Запоминаем последний выбранный фильтр, чтобы не сбрасывать его на CSV
+      QSettings settings (SETTINGS_ENGAUGE, SETTINGS_DIGITIZER);
+      settings.beginGroup (SETTINGS_GROUP_EXPORT);
+      QString selectedFilter = settings.value (SETTINGS_EXPORT_LAST_FILTER, filterCsv).toString ();
+      settings.endGroup ();
+      if (!filter.contains (selectedFilter)) {
+        selectedFilter = filterCsv;
+      }
+
       QFileDialog dlg;
-      QString filterCsv = exportStrategy.filterCsv ();
 
       fileName = dlg.getSaveFileName (this,
                                       tr("Export"),
                                       defaultFileName,
                                       filter,
-                                      &filterCsv);
+                                      &selectedFilter);
     }
 
     if (!fileName.isEmpty ()) {
+
+      // Сохраняем выбранный фильтр на будущее
+      QSettings settings (SETTINGS_ENGAUGE, SETTINGS_DIGITIZER);
+      settings.beginGroup (SETTINGS_GROUP_EXPORT);
+      settings.setValue (SETTINGS_EXPORT_LAST_FILTER, selectedFilter);
+      settings.endGroup ();
 
       directoryPersist.setDirectoryExportSaveFromFilename(fileName);
       fileExport(fileName,

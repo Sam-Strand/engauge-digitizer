@@ -90,6 +90,7 @@ const QString SETTINGS_EXPORT_POINTS_INTERVAL_UNITS_RELATIONS ("pointsIntervalUn
 const QString SETTINGS_EXPORT_POINTS_SELECTION_FUNCTIONS ("pointsSelectionFunctions");
 const QString SETTINGS_EXPORT_POINTS_SELECTION_RELATIONS ("pointsSelectionRelations");
 const QString SETTINGS_EXPORT_X_LABEL ("xLabel");
+const QString SETTINGS_EXPORT_LAST_FILTER ("lastFilter");
 const QString SETTINGS_GROUP_EXPORT ("Export");
 
 // Dialogs for import cropping group
