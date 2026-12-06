@@ -35,3 +35,4 @@ snapcraft.yaml
 stage
 transifex_downloads
 bin/engauge.ilk
+build/

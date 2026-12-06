@@ -61,8 +61,8 @@ jobs:
         with:
           name: linux-packages
           path: |
-            artifacts/*.deb
-            artifacts/*.rpm
+            build/*.deb
+            build/*.rpm
           if-no-files-found: error
 
   windows:
@@ -96,22 +96,22 @@ jobs:
 
       - name: Assemble portable directory
         run: |
-          mkdir -p artifacts/engauge-digitizer
+          mkdir -p build/engauge-digitizer
           EXE="bin/Engauge.exe"
           [ -f "$EXE" ] || EXE="bin/release/Engauge.exe"
           [ -f "$EXE" ] || EXE="$(find bin -name 'Engauge.exe' | head -n 1)"
-          cp "$EXE" artifacts/engauge-digitizer/
+          cp "$EXE" build/engauge-digitizer/
           windeployqt --release --compiler-runtime --no-translations \
-            --dir artifacts/engauge-digitizer artifacts/engauge-digitizer/Engauge.exe
-          cp /mingw64/bin/libfftw3-3.dll artifacts/engauge-digitizer/ 2>/dev/null || true
-          mkdir -p artifacts/engauge-digitizer/translations
-          cp translations/*.qm artifacts/engauge-digitizer/translations/ 2>/dev/null || true
+            --dir build/engauge-digitizer build/engauge-digitizer/Engauge.exe
+          cp /mingw64/bin/libfftw3-3.dll build/engauge-digitizer/ 2>/dev/null || true
+          mkdir -p build/engauge-digitizer/translations
+          cp translations/*.qm build/engauge-digitizer/translations/ 2>/dev/null || true
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-portable
-          path: artifacts/engauge-digitizer
+          path: build/engauge-digitizer
           if-no-files-found: error
 
   macos:
@@ -147,14 +147,14 @@ jobs:
           mkdir -p "$APP/Contents/Resources/translations"
           cp translations/*.qm "$APP/Contents/Resources/translations/" 2>/dev/null || true
           macdeployqt "$APP" -dmg
-          mkdir -p artifacts
-          find . -name '*.dmg' -exec cp {} artifacts/ \;
+          mkdir -p build
+          find . -name '*.dmg' -exec cp {} build/ \;
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: macos-dmg
-          path: artifacts/*.dmg
+          path: build/*.dmg
           if-no-files-found: error
 
   release:

@@ -60,4 +60,4 @@ case "$MODE" in
     ;;
 esac
 
-echo "Готово: artifacts/"
+echo "Готово: build/"

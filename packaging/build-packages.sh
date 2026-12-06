@@ -28,7 +28,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 STAGE="$(mktemp -d)"
-OUT="$ROOT/artifacts"
+OUT="$ROOT/build"
 mkdir -p "$OUT"
 
 cleanup() { rm -rf "$STAGE"; }
