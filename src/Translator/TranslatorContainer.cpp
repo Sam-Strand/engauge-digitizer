@@ -2,6 +2,7 @@
 #include <QDir>
 #include <QLibraryInfo>
 #include <QSettings>
+#include <QStringList>
 #include <QTranslator>
 #include "Settings.h"
 #include "TranslatorContainer.h"
@@ -67,6 +68,17 @@ QString TranslatorContainer::qmDirectory()
 #if defined(OSX_DEBUG) || defined(OSX_RELEASE)
     return QCoreApplication::applicationDirPath () + "/../Resources/translations";
 #else
-    return QCoreApplication::applicationDirPath () + "/translations";
+    // Ищем переводы сначала рядом с бинарником (Windows, dev-сборки),
+    // затем в стандартных местах установки (Linux).
+    QStringList candidates;
+    candidates << QCoreApplication::applicationDirPath () + "/translations";
+    candidates << QCoreApplication::applicationDirPath () + "/../share/engauge-digitizer/translations";
+    candidates << "/usr/share/engauge-digitizer/translations";
+    for (int i = 0; i < candidates.size (); i++) {
+      if (QDir (candidates.at (i)).exists ()) {
+        return candidates.at (i);
+      }
+    }
+    return candidates.first ();
 #endif
 }

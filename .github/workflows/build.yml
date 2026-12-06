@@ -27,6 +27,7 @@ jobs:
             qt6-tools-dev \
             libfftw3-dev \
             qt6-documentation-tools \
+            qt6-l10n-tools \
             rpm \
             dpkg-dev
 
@@ -37,6 +38,7 @@ jobs:
         run: |
           qmake6 engauge.pro CONFIG+=log4cpp_null
           make -j"$(nproc)"
+          PATH="/usr/lib/qt6/bin:$PATH" lrelease translations/*.ts
 
       - name: Build help collection
         run: |
@@ -88,6 +90,7 @@ jobs:
         run: |
           qmake6 engauge.pro CONFIG+=release CONFIG-=debug_and_release CONFIG+=log4cpp_null
           mingw32-make -j"$(nproc)"
+          lrelease translations/*.ts
 
       - name: Assemble portable directory
         run: |
@@ -99,6 +102,8 @@ jobs:
           windeployqt --release --compiler-runtime --no-translations \
             --dir artifacts/engauge-digitizer artifacts/engauge-digitizer/Engauge.exe
           cp /mingw64/bin/libfftw3-3.dll artifacts/engauge-digitizer/ 2>/dev/null || true
+          mkdir -p artifacts/engauge-digitizer/translations
+          cp translations/*.qm artifacts/engauge-digitizer/translations/ 2>/dev/null || true
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -131,11 +136,14 @@ jobs:
           # Strip the stale framework from the generated Makefile before building.
           perl -0pi -e 's/-framework\s+AGL//g' Makefile
           make -j"$(sysctl -n hw.ncpu)"
+          lrelease translations/*.ts
 
       - name: Deploy and create dmg
         run: |
           APP="$(find . -maxdepth 2 -name '*.app' -type d | head -n 1)"
           echo "Deploying: $APP"
+          mkdir -p "$APP/Contents/Resources/translations"
+          cp translations/*.qm "$APP/Contents/Resources/translations/" 2>/dev/null || true
           macdeployqt "$APP" -dmg
           mkdir -p artifacts
           find . -name '*.dmg' -exec cp {} artifacts/ \;

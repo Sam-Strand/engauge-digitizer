@@ -54,6 +54,12 @@ if [ -f bin/documentation/engauge.qhc ]; then
   cp bin/documentation/engauge.qch "$STAGE/usr/share/doc/$PKG/"
 fi
 
+# Переводы (engauge_*.qm), генерируются lrelease при сборке
+if compgen -G "translations/*.qm" > /dev/null; then
+  mkdir -p "$STAGE/usr/share/$PKG/translations"
+  cp translations/*.qm "$STAGE/usr/share/$PKG/translations/"
+fi
+
 # --- .deb ---------------------------------------------------------------------
 # Зависимости вычисляются автоматически из бинарника через dpkg-shlibdeps.
 # Ему нужен debian/control, поэтому создаём временный. При неудаче — полный запасной список.
