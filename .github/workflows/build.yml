@@ -1,0 +1,134 @@
+name: Build and package
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux (deb + rpm)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qt6-base-dev \
+            qt6-tools-dev \
+            libfftw3-dev \
+            qt6-documentation-tools \
+            rpm \
+            dpkg-dev
+
+      - name: Build
+        run: |
+          qmake6 engauge.pro CONFIG+=log4cpp_null
+          make -j"$(nproc)"
+
+      - name: Build help collection
+        run: |
+          cd help && ./build.bash && cd ..
+
+      - name: Package deb and rpm
+        run: |
+          VERSION="$(git describe --tags --always 2>/dev/null || echo v0.0.0)"
+          VERSION="${VERSION#v}"
+          VERSION="${VERSION//-/.}"
+          bash packaging/build-packages.sh "$VERSION" amd64
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: |
+            artifacts/*.deb
+            artifacts/*.rpm
+          if-no-files-found: error
+
+  windows:
+    name: Windows (portable)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-make
+            mingw-w64-x86_64-qt6-base
+            mingw-w64-x86_64-qt6-tools
+            mingw-w64-x86_64-fftw
+            mingw-w64-x86_64-libjpeg-turbo
+
+      - name: Build
+        run: |
+          qmake6 engauge.pro CONFIG+=log4cpp_null
+          make -j"$(nproc)"
+
+      - name: Assemble portable directory
+        run: |
+          mkdir -p artifacts/engauge-digitizer
+          EXE="$(find bin -name 'Engauge.exe' | head -n 1)"
+          cp "$EXE" artifacts/engauge-digitizer/
+          windeployqt --release --compiler-runtime --no-translations \
+            --dir artifacts/engauge-digitizer artifacts/engauge-digitizer/Engauge.exe
+          cp /mingw64/bin/libfftw3-3.dll artifacts/engauge-digitizer/ 2>/dev/null || true
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable
+          path: artifacts/engauge-digitizer
+          if-no-files-found: error
+
+  macos:
+    name: macOS (dmg)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.7.*'
+          cache: true
+
+      - name: Install FFTW
+        run: brew install fftw
+
+      - name: Build
+        run: |
+          export FFTW_HOME="$(brew --prefix fftw)"
+          qmake6 engauge.pro CONFIG+=release CONFIG+=log4cpp_null
+          make -j"$(sysctl -n hw.ncpu)"
+
+      - name: Deploy and create dmg
+        run: |
+          APP="bin/Engauge Digitizer.app"
+          macdeployqt "$APP" -dmg
+          mkdir -p artifacts
+          find . -name '*.dmg' -exec cp {} artifacts/ \;
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: artifacts/*.dmg
+          if-no-files-found: error
