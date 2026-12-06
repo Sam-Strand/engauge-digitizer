@@ -71,14 +71,19 @@ QString ExportXlsx::buildSheetXml () const
     for (int col = 0; col < cells.size (); col++) {
       QString cell = cells.at (col);
 
+      // Числа могут прийти с запятой как десятичным разделителем (локаль ru_RU).
+      // XLSX всегда хранит числа с точкой, поэтому нормализуем запятую в точку.
+      QString normalized = cell;
+      normalized.replace (",", ".");
+
       bool isNumber = false;
-      cell.toDouble (&isNumber);
+      normalized.toDouble (&isNumber);
 
       writer.writeStartElement ("c");
       writer.writeAttribute ("r", cellReference (row, col));
 
       if (!cell.isEmpty () && isNumber) {
-        writer.writeTextElement ("v", cell);
+        writer.writeTextElement ("v", normalized);
       } else {
         writer.writeAttribute ("t", "inlineStr");
         writer.writeStartElement ("is");
