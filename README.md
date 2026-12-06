@@ -1,12 +1,93 @@
-Engauge Digitizer was written and maintained by Mark Mitchell, whose last project activity was in 2022
-and who has in the meantime deleted the official Git repository. Here the files have been restored, 
-with the intention to perform minimal maintenance to keep the software building and running on modern
-Linux systems. If you are interested in more active or wider scope maintenance or in taking over the
-project entirely, feel free to contact me and/or clone the files. Andreas
+# Engauge Digitizer
 
-Links                                                                            | Comments
--------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-[Project](http://akhuettel.github.io/engauge-digitizer)                     | Explains what Engauge Digitizer does and how it is used                     |
-[Downloads](https://github.com/akhuettel/engauge-digitizer/tags) | Latest releases (source code downloads)                                                  |
-[![Linux build/test status](https://github.com/akhuettel/engauge-digitizer/actions/workflows/ci-test.yml/badge.svg)](https://github.com/akhuettel/engauge-digitizer/actions/workflows/ci-test.yml)                                                           | Green when the latest source code builds and runs (tested on newest Ubuntu Linux)             |
-[![DOI](https://zenodo.org/badge/26443394.svg)](https://zenodo.org/badge/latestdoi/26443394)                                                                                                                         | Suggested, but not required, for making a citation in scientific literature |
+> Converts an image of a graph or map into numbers — digitized data points that can be exported.
+
+Engauge Digitizer was originally written and maintained by **Mark Mitchell**. After the official repository
+was deleted in 2022, the code was restored by **Andreas K. Hüttel** in
+[akhuettel/engauge-digitizer](https://github.com/akhuettel/engauge-digitizer) with the goal of keeping it
+building and running on modern systems.
+
+This fork builds on that restored codebase. It does **not** change the digitization engine; it focuses on
+packaging, automation and the export/workflow experience.
+
+## Differences from upstream
+
+### CI/CD and releases
+
+- **Multi-platform GitHub Actions** (`.github/workflows/build.yml`):
+  - **Linux** — native build in a Debian 13 container, producing both `.deb` and `.rpm` packages.
+  - **Windows** — MSYS2 / MINGW64 build, producing a portable directory (zipped for releases).
+  - **macOS** — Qt 6.8 build, producing a `.dmg`.
+- **Tag-triggered releases**: pushing a `v*` tag builds all platforms and automatically publishes a
+  GitHub Release with all artifacts attached.
+- **PR-only test workflow** (`.github/workflows/ci-test.yml`), avoiding duplicate runs on `master`.
+- Linux packages are built **natively on Debian 13** so runtime dependencies get the correct Debian
+  package names (the `t64` naming on Ubuntu produced non-portable dependencies).
+
+### Packaging and local builds
+
+- `build-local.sh` — fast local build without GitHub Actions:
+  - `./build-local.sh` — full build + help collection + package
+  - `./build-local.sh build` — compile + translations only (quick iteration)
+  - `./build-local.sh package [VER]` — packages only
+  - Dev package version = latest `v*` tag + timestamp, so `apt` always reinstalls.
+- `packaging/build-packages.sh` — creates `.deb` (via `dpkg-deb` + `dpkg-shlibdeps`) and `.rpm`
+  (via `rpmbuild`), including translations and a desktop file.
+- Translations are bundled to the correct per-OS locations and also searched in
+  `/usr/share/engauge-digitizer/translations`.
+- Help collection fixed to use `qhelpgenerator` on `engauge.qhcp`.
+
+### Export
+
+- **XLSX export** (new, dependency-free): `src/util/ZipWriter.{h,cpp}` (minimal ZIP writer with
+  CRC32) + `src/Export/ExportXlsx.{h,cpp}` generate real `.xlsx` files with numeric cells — no external
+  libraries required.
+- CSV/TSV numeric output fixed for locales that use a comma decimal separator (e.g. `ru_RU`): values are
+  normalized to a dot before numeric conversion.
+- The last selected export file filter (CSV/TSV/XLSX) is remembered between sessions.
+- Export preview readability improvements (horizontal scrolling, comma normalization), and excluded
+  curves are now saved in the defaults dialog.
+
+### Checklist Guide Wizard
+
+- Added a **"Show this guide on every import"** checkbox on the wizard's intro page.
+- The auto-show flag is stored independently of the menu item.
+- **Help → Checklist Guide Wizard** now opens the wizard manually at any time.
+- Fixed a crash when opening the wizard without a document loaded.
+
+### Localization
+
+- Updated Russian translation (`translations/engauge_ru.ts`), including the new export and wizard labels.
+
+### Build fixes (macOS / general)
+
+- Use Qt 6.8 on macOS and strip the removed `AGL` framework from the link line (Qt ≤ 6.9.0 still emits it).
+- Explicitly include `QActionGroup` header.
+- Fixed an implicit-function-declaration warning treated as error.
+
+## Building locally
+
+One-time dependency setup (Debian):
+
+```bash
+sudo apt install -y build-essential git qt6-base-dev qt6-tools-dev \
+    libfftw3-dev qt6-documentation-tools qt6-l10n-tools dpkg-dev
+```
+
+Then:
+
+```bash
+./build-local.sh            # full build + .deb/.rpm packages
+./build-local.sh build      # compile only (fast)
+```
+
+Packages land in `build/`.
+
+## Downloads
+
+Prebuilt packages are attached to the [GitHub Releases](https://github.com/Sam-Strand/engauge-digitizer/releases)
+(tagged `v*`): Linux `.deb`/`.rpm`, Windows portable, macOS `.dmg`.
+
+## License
+
+GNU General Public License version 2 (GPLv2) or, at your option, any later version. See `LICENSE`.
