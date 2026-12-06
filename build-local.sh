@@ -34,9 +34,10 @@ build_help() {
 package() {
   local ver="$VERSION"
   if [ -z "$ver" ]; then
-    # Локальная версия — просто последний тег v* (без хеша). Например 0.1.3
+    # Локальная версия = последний тег v* + метка времени, чтобы apt не считал пакет уже установленным
     ver="$(git describe --tags --match 'v*' --abbrev=0 2>/dev/null || echo 0.0.0)"
     ver="${ver#v}"
+    ver="${ver}.$(date +%Y%m%d%H%M%S)"
   fi
   bash packaging/build-packages.sh "$ver" amd64 deb
 }
