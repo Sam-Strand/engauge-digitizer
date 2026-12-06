@@ -376,6 +376,7 @@ private slots:
   void slotSettingsSegments ();
   void slotTableStatusChange ();
   void slotTimeoutChecklistGuideWizard ();
+  void slotHelpChecklistGuideWizard (bool checked);
   void slotTimeoutRegressionErrorReport ();
   void slotTimeoutRegressionFileCmdScript ();
   void slotUndoTextChanged (const QString &);

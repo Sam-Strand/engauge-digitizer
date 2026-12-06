@@ -3098,8 +3098,6 @@ void MainWindow::slotSettingsMainWindow ()
 void MainWindow::slotTimeoutChecklistGuideWizard ()
 {
   LOG4CPP_INFO_S ((*mainCat)) << "MainWindow::slotTimeoutChecklistGuideWizard";
-    
-  // Show wizard
   ChecklistGuideWizard *wizard = new ChecklistGuideWizard (*this,
                                                            m_cmdMediator->document().coordSystemCount());
   if (wizard->exec() == QDialog::Accepted) {
@@ -3131,6 +3129,16 @@ void MainWindow::slotTimeoutChecklistGuideWizard ()
   m_actionHelpChecklistGuideWizard->setChecked (wizard->showOnImport ());
 
   delete wizard;
+}
+
+void MainWindow::slotHelpChecklistGuideWizard (bool checked)
+{
+  LOG4CPP_INFO_S ((*mainCat)) << "MainWindow::slotHelpChecklistGuideWizard";
+
+  // Открываем мастер при включении пункта меню (удобный ручной запуск)
+  if (checked) {
+    slotTimeoutChecklistGuideWizard ();
+  }
 }
 
 void MainWindow::slotTimeoutRegressionErrorReport ()

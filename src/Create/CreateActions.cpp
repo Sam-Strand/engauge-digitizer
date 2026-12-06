@@ -312,6 +312,7 @@ void CreateActions::createHelp (MainWindow &mw)
 
   mw.m_actionHelpChecklistGuideWizard = new QAction (tr ("Checklist Guide Wizard"), &mw);
   mw.m_actionHelpChecklistGuideWizard->setCheckable (true);
+  connect (mw.m_actionHelpChecklistGuideWizard, SIGNAL (triggered (bool)), &mw, SLOT (slotHelpChecklistGuideWizard (bool)));
   mw.m_actionHelpChecklistGuideWizard->setStatusTip (tr ("Open Checklist Guide Wizard during import to define digitizing steps"));
   mw.m_actionHelpChecklistGuideWizard->setWhatsThis (tr ("Checklist Guide Wizard\n\n"
                                                          "Use Checklist Guide Wizard during import to generate a checklist of steps "
