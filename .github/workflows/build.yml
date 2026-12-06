@@ -3,6 +3,7 @@ name: Build and package
 on:
   push:
     branches: [ master ]
+    tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
 
@@ -39,8 +40,12 @@ jobs:
 
       - name: Package deb and rpm
         run: |
-          VERSION="$(grep -oE 'VERSION_NUMBER = "[^"]+"' src/util/Version.cpp | sed 's/.*"\(.*\)"/\1/')"
-          VERSION="${VERSION}.$(git rev-parse --short=7 HEAD)"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(grep -oE 'VERSION_NUMBER = "[^"]+"' src/util/Version.cpp | sed 's/.*"\(.*\)"/\1/')"
+            VERSION="${VERSION}.$(git rev-parse --short=7 HEAD)"
+          fi
           bash packaging/build-packages.sh "$VERSION" amd64
 
       - name: Upload packages
@@ -137,3 +142,35 @@ jobs:
           name: macos-dmg
           path: artifacts/*.dmg
           if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: [ linux, windows, macos ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release
+
+      - name: Zip Windows portable
+        run: |
+          if [ -d release/windows-portable ]; then
+            cd release/windows-portable
+            zip -r ../engauge-digitizer-windows.zip .
+          fi
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          gh release create "v${VERSION}" \
+            release/linux-packages/* \
+            release/macos-dmg/* \
+            release/engauge-digitizer-windows.zip \
+            --title "Engauge Digitizer ${VERSION}" \
+            --generate-notes
