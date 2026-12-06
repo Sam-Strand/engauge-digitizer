@@ -3337,8 +3337,8 @@ The order of the curves here does not affect the order in the exported file. Tha
     </message>
     <message>
         <location filename="../src/Dlg/DlgSettingsExportFormat.cpp" line="157" />
-        <source>Override in CSV/TSV files</source>
-        <translation>Переписать в формате CSV/TSV файла</translation>
+        <source>Use selected delimiter for CSV/TSV files too</source>
+        <translation>Использовать выбранный разделитель и для CSV/TSV файлов</translation>
     </message>
     <message>
         <location filename="../src/Dlg/DlgSettingsExportFormat.cpp" line="158" />

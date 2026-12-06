@@ -154,7 +154,7 @@ void DlgSettingsExportFormat::createDelimiters (QHBoxLayout *layoutMisc)
   layoutDelimiters->addWidget (m_btnDelimitersSemicolons);
   connect (m_btnDelimitersSemicolons, SIGNAL (released ()), this, SLOT (slotDelimitersSemicolons()));
 
-  m_chkOverrideCsvTsv = new QCheckBox (tr ("Override in CSV/TSV files"));
+  m_chkOverrideCsvTsv = new QCheckBox (tr ("Use selected delimiter for CSV/TSV files too"));
   m_chkOverrideCsvTsv->setWhatsThis (tr ("Comma-separated value (CSV) files and tab-separated value (TSV) files will use commas and tabs "
                                          "respectively, unless this setting is selected. Selecting this setting will apply the delimiter setting "
                                          "to every file."));
