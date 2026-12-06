@@ -78,13 +78,15 @@ jobs:
 
       - name: Build
         run: |
-          qmake6 engauge.pro CONFIG+=log4cpp_null
-          make -j"$(nproc)"
+          qmake6 engauge.pro CONFIG+=release CONFIG-=debug_and_release CONFIG+=log4cpp_null
+          mingw32-make -j"$(nproc)"
 
       - name: Assemble portable directory
         run: |
           mkdir -p artifacts/engauge-digitizer
-          EXE="$(find bin -name 'Engauge.exe' | head -n 1)"
+          EXE="bin/Engauge.exe"
+          [ -f "$EXE" ] || EXE="bin/release/Engauge.exe"
+          [ -f "$EXE" ] || EXE="$(find bin -name 'Engauge.exe' | head -n 1)"
           cp "$EXE" artifacts/engauge-digitizer/
           windeployqt --release --compiler-runtime --no-translations \
             --dir artifacts/engauge-digitizer artifacts/engauge-digitizer/Engauge.exe
