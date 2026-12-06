@@ -135,6 +135,13 @@ if [ -f "$STAGE/usr/share/doc/$PKG/engauge.qhc" ]; then
 EOF
 fi
 
+# Переводы опциональны.
+if compgen -G "$STAGE/usr/share/$PKG/translations/*.qm" > /dev/null; then
+  cat >> "$SPEC" <<EOF
+/usr/share/$PKG/translations
+EOF
+fi
+
 rpmbuild -bb "$SPEC" \
   --define "_topdir $RPM_TOPDIR" \
   --buildroot "$STAGE"
