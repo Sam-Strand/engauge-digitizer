@@ -376,7 +376,7 @@ private slots:
   void slotSettingsSegments ();
   void slotTableStatusChange ();
   void slotTimeoutChecklistGuideWizard ();
-  void slotHelpChecklistGuideWizard (bool checked);
+  void slotHelpChecklistGuideWizard ();
   void slotTimeoutRegressionErrorReport ();
   void slotTimeoutRegressionFileCmdScript ();
   void slotUndoTextChanged (const QString &);
@@ -751,6 +751,9 @@ private:
   // Extract the image from the single dig file that was loaded in the command line, as enforced by parseCmdLine
   bool m_isExtractImageOnly;
   QString m_extractImageOnlyExtension;
+
+  // Whether the Checklist Guide Wizard should be shown on the next import
+  bool m_showChecklistGuideOnImport;
 
   // Timer for delayed execution of ChecklistGuideWizard after call to import handler
   QTimer *m_timerChecklistGuideWizard;

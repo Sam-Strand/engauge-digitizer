@@ -182,6 +182,7 @@ MainWindow::MainWindow(const QString &errorReportFile,
   m_isExportOnly (isExportOnly),
   m_isExtractImageOnly (isExtractImageOnly),
   m_extractImageOnlyExtension (extractImageOnlyExtension),
+  m_showChecklistGuideOnImport (true),
   m_timerChecklistGuideWizard (nullptr)
 {
   LOG4CPP_INFO_S ((*mainCat)) << "MainWindow::MainWindow"
@@ -1223,7 +1224,7 @@ bool MainWindow::loadImageNewDocument (const QString &fileName,
   if (accepted) {
 
     // Show the wizard if user selected it and we are not running a script
-    if (m_actionHelpChecklistGuideWizard->isChecked () &&
+    if (m_showChecklistGuideOnImport &&
         (m_fileCmdScript == nullptr)) {
 
       // Since we are in handler routine, and handlers are expected to return quickly, we use a timer to show the slow ChecklistGuideWizard
@@ -1769,8 +1770,8 @@ void MainWindow::settingsReadMainWindow (QSettings &settings)
 #endif
 
   // Checklist guide wizard
-  m_actionHelpChecklistGuideWizard->setChecked (settings.value (SETTINGS_CHECKLIST_GUIDE_WIZARD,
-                                                            true).toBool ());
+  m_showChecklistGuideOnImport = settings.value (SETTINGS_CHECKLIST_GUIDE_WIZARD,
+                                                 true).toBool ();
 
   // Background toolbar visibility
   bool viewBackgroundToolBar = settings.value (SETTINGS_VIEW_BACKGROUND_TOOLBAR,
@@ -1929,7 +1930,7 @@ void MainWindow::settingsWrite ()
 
   }
   settings.setValue (SETTINGS_BACKGROUND_IMAGE, m_cmbBackground->currentData().toInt());
-  settings.setValue (SETTINGS_CHECKLIST_GUIDE_WIZARD, m_actionHelpChecklistGuideWizard->isChecked ());
+  settings.setValue (SETTINGS_CHECKLIST_GUIDE_WIZARD, m_showChecklistGuideOnImport);
   settings.setValue (SETTINGS_DRAG_DROP_EXPORT, m_modelMainWindow.dragDropExport ());
   settings.setValue (SETTINGS_HIGHLIGHT_OPACITY, m_modelMainWindow.highlightOpacity());
   settings.setValue (SETTINGS_IMAGE_REPLACE_RENAMES_DOCUMENT, m_modelMainWindow.imageReplaceRenamesDocument());
@@ -3098,6 +3099,15 @@ void MainWindow::slotSettingsMainWindow ()
 void MainWindow::slotTimeoutChecklistGuideWizard ()
 {
   LOG4CPP_INFO_S ((*mainCat)) << "MainWindow::slotTimeoutChecklistGuideWizard";
+
+  // Мастер работает только при открытом документе
+  if (m_cmdMediator == nullptr) {
+    QMessageBox::information (this,
+                              engaugeWindowTitle (),
+                              tr ("Open an image first. The Checklist Guide Wizard needs a document to digitize."));
+    return;
+  }
+
   ChecklistGuideWizard *wizard = new ChecklistGuideWizard (*this,
                                                            m_cmdMediator->document().coordSystemCount());
   if (wizard->exec() == QDialog::Accepted) {
@@ -3126,19 +3136,17 @@ void MainWindow::slotTimeoutChecklistGuideWizard ()
   }
 
   // Запоминаем, показывать ли руководство при следующем импорте
-  m_actionHelpChecklistGuideWizard->setChecked (wizard->showOnImport ());
+  m_showChecklistGuideOnImport = wizard->showOnImport ();
 
   delete wizard;
 }
 
-void MainWindow::slotHelpChecklistGuideWizard (bool checked)
+void MainWindow::slotHelpChecklistGuideWizard ()
 {
   LOG4CPP_INFO_S ((*mainCat)) << "MainWindow::slotHelpChecklistGuideWizard";
 
-  // Открываем мастер при включении пункта меню (удобный ручной запуск)
-  if (checked) {
-    slotTimeoutChecklistGuideWizard ();
-  }
+  // Пункт меню — ручной запуск мастера. Требуется открытое изображение.
+  slotTimeoutChecklistGuideWizard ();
 }
 
 void MainWindow::slotTimeoutRegressionErrorReport ()
