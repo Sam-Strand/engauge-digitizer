@@ -363,6 +363,7 @@ void DlgSettingsExportFormat::createPreview(QGridLayout *layout, int &row)
   m_editPreview->document()->setDefaultStyleSheet("div { padding-left: 20px; }");
   QPalette p = m_editPreview->palette();
   p.setColor (QPalette::Base, QColor (240, 240, 240)); // Replace attention-getting white border by gray
+  p.setColor (QPalette::Text, QColor (0, 0, 0)); // Force dark text so preview is readable on dark system themes
   m_editPreview->setPalette (p);
 
   layout->addWidget (m_editPreview, row++, 0, 1, 3);
@@ -525,7 +526,7 @@ QString DlgSettingsExportFormat::exportedTextToExportedHtml (const QString &text
       .replace (re, "")
       .replace ("\t", "&nbsp;&nbsp;&nbsp;&nbsp;");
 
-  QString html = QString ("<div style=\"display: inline; background-color: %1\">%2</div>")
+  QString html = QString ("<div style=\"display: inline; background-color: %1; color: #000000\">%2</div>")
     .arg (color)
     .arg (replaced);
 
@@ -1076,6 +1077,8 @@ void DlgSettingsExportFormat::slotSaveDefault()
 
   // Sync these settings with DocumentModelExportFormat::DocumentModelExportFormat()
   // and DlgSettingsExportFormat::slotLoadDefault()
+  settings.setValue (SETTINGS_EXPORT_CURVE_NAMES_NOT_EXPORTED,
+                     QVariant (m_modelExportAfter->curveNamesNotExported()));
   settings.setValue (SETTINGS_EXPORT_DELIMITER,
                      QVariant (m_modelExportAfter->delimiter()));
   settings.setValue (SETTINGS_EXPORT_DELIMITER_OVERRIDE_CSV_TSV,

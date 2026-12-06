@@ -97,7 +97,7 @@ void DlgSettingsAbstractBase::finishPanel (QWidget *subPanel,
 
   m_scroll = new QScrollArea (this);
   m_scroll->setStyleSheet ("QScrollArea { border: 0; margin: 0; padding: 0;}"); // Need QScrollArea or interior frames are affected    
-  m_scroll->setHorizontalScrollBarPolicy (Qt::ScrollBarAlwaysOff);
+  m_scroll->setHorizontalScrollBarPolicy (Qt::ScrollBarAsNeeded);
   m_scroll->setVerticalScrollBarPolicy (Qt::ScrollBarAsNeeded);
   m_scroll->setSizePolicy (QSizePolicy::Minimum,
                            QSizePolicy::Minimum);
