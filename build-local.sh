@@ -34,8 +34,10 @@ build_help() {
 package() {
   local ver="$VERSION"
   if [ -z "$ver" ]; then
-    ver="$(grep -oE 'VERSION_NUMBER = "[^"]+"' src/util/Version.cpp | sed 's/.*"\(.*\)"/\1/')"
-    ver="${ver}.$(git rev-parse --short=7 HEAD 2>/dev/null || echo dev)"
+    # Версия пакета от последнего тега v* + SHA: например 0.1.3.2.g6005795
+    ver="$(git describe --tags --match 'v*' --always 2>/dev/null || echo v0.0.0)"
+    ver="${ver#v}"
+    ver="${ver//-/.}"
   fi
   bash packaging/build-packages.sh "$ver" amd64 deb
 }

@@ -50,8 +50,9 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             VERSION="${GITHUB_REF_NAME#v}"
           else
-            VERSION="$(grep -oE 'VERSION_NUMBER = "[^"]+"' src/util/Version.cpp | sed 's/.*"\(.*\)"/\1/')"
-            VERSION="${VERSION}.$(git rev-parse --short=7 HEAD)"
+            VERSION="$(git describe --tags --match 'v*' --always 2>/dev/null || echo v0.0.0)"
+            VERSION="${VERSION#v}"
+            VERSION="${VERSION//-/.}"
           fi
           bash packaging/build-packages.sh "$VERSION" amd64
 
