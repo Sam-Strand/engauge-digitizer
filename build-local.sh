@@ -22,6 +22,9 @@ build() {
   qmake6 engauge.pro CONFIG+=log4cpp_null
   make -j"$(nproc)"
   lrelease translations/*.ts
+  # Для запуска из bin/ кладём переводы рядом с бинарником
+  mkdir -p bin/translations
+  cp translations/*.qm bin/translations/ 2>/dev/null || true
 }
 
 build_help() {
