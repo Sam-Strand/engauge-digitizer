@@ -88,6 +88,7 @@
 #endif // ENGAUGE_PDF
 #include "PdfResolution.h"
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
