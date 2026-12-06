@@ -118,6 +118,9 @@ jobs:
         run: |
           export FFTW_HOME="$(brew --prefix fftw)"
           qmake6 "QMAKE_CXXFLAGS+=-Wno-implicit-function-declaration" engauge.pro CONFIG+=release CONFIG+=log4cpp_null
+          # Qt <= 6.9.0 qmake still links AGL, which was removed from the macOS 15 SDK.
+          # Strip the stale framework from the generated Makefile before building.
+          perl -0pi -e 's/-framework\s+AGL//g' Makefile
           make -j"$(sysctl -n hw.ncpu)"
 
       - name: Deploy and create dmg

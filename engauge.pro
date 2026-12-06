@@ -1003,8 +1003,8 @@ macx-* {
   }
 
   QMAKE_LFLAGS += "-stdlib=libc++ -gdwarf-2"
-  # Qt 6.8.3 (and earlier) adds '-framework AGL' via QMAKE_LIBS_OPENGL, but AGL was
-  # removed from the macOS 15 SDK. Override to keep only the still-present OpenGL framework.
+  # Qt <= 6.9.0 defines QMAKE_LIBS_OPENGL with '-framework AGL', but AGL was
+  # removed from the macOS 15 SDK. Override to the still-present OpenGL framework.
   QMAKE_LIBS_OPENGL = -framework OpenGL
   # /usr/local/Cellar path below is for Travis builds
   INCLUDEPATH += $$(FFTW_HOME)/include \
