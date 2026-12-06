@@ -6,6 +6,7 @@
 
 #include "ChecklistGuidePageIntro.h"
 #include "Logger.h"
+#include <QCheckBox>
 
 ChecklistGuidePageIntro::ChecklistGuidePageIntro() :
   ChecklistGuidePage (tr ("Introduction"))
@@ -23,4 +24,11 @@ ChecklistGuidePageIntro::ChecklistGuidePageIntro() :
                      "most useful features of Engauge."))
            .arg (tr ("The wizard can be turned on and off using the Help menu."))
            .arg (tr ("New users are encouraged to use this wizard.")));
+
+  m_chkShowOnImport = addCheckbox (tr ("Show this guide on every import"), true);
+}
+
+bool ChecklistGuidePageIntro::showOnImport () const
+{
+  return m_chkShowOnImport->isChecked ();
 }

@@ -52,6 +52,11 @@ QStringList ChecklistGuideWizard::curveNames(CoordSystemIndex coordSystemIndex) 
   return m_pageCurves [signed (coordSystemIndex)]->curveNames();
 }
 
+bool ChecklistGuideWizard::showOnImport () const
+{
+  return m_pageIntro->showOnImport ();
+}
+
 QString ChecklistGuideWizard::pageCurvesTitle (CoordSystemIndex coordSystemIndex,
                                                unsigned int numberCoordSystem) const
 {
@@ -94,8 +99,6 @@ void ChecklistGuideWizard::populateCurvesGraphs (CoordSystemIndex coordSystemInd
 }
 
 void ChecklistGuideWizard::showEvent (QShowEvent *event)
-{
-  // Position this window in the middle of the Engauge window so it is less likely to be obscured
   // under some other application's window for #398
   QRect screenGeometry = m_mainWindow.geometry();
   int x = screenGeometry.x() + (screenGeometry.width () - width ()) / 2;

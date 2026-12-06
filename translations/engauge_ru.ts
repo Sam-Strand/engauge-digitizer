@@ -110,6 +110,11 @@ To run the Checklist Guide Wizard when an image file is imported, select the Hel
         <source>New users are encouraged to use this wizard.</source>
         <translation>Новые пользователи могут использовать этот мастер.</translation>
     </message>
+    <message>
+        <location filename="../src/Checklist/ChecklistGuidePageIntro.cpp" />
+        <source>Show this guide on every import</source>
+        <translation>Показывать это руководство при каждом импорте</translation>
+    </message>
 </context>
 <context>
     <name>ChecklistGuideWizard</name>

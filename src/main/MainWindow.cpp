@@ -3127,6 +3127,9 @@ void MainWindow::slotTimeoutChecklistGuideWizard ()
     loadCoordSystemListFromCmdMediator();
   }
 
+  // Запоминаем, показывать ли руководство при следующем импорте
+  m_actionHelpChecklistGuideWizard->setChecked (wizard->showOnImport ());
+
   delete wizard;
 }
 

@@ -7,6 +7,7 @@
 #include "ChecklistGuidePage.h"
 #include "ChecklistLineEdit.h"
 #include "Logger.h"
+#include <QCheckBox>
 #include <QGridLayout>
 #include <QLabel>
 #include <QPalette>
@@ -34,6 +35,18 @@ void ChecklistGuidePage::addHtml (const QString &html)
   label->setWordWrap (true);
 
   m_layout->addWidget (label, m_row++, 0, 1, 2, Qt::AlignTop);
+}
+
+QCheckBox *ChecklistGuidePage::addCheckbox (const QString &label,
+                                            bool checked)
+{
+  LOG4CPP_INFO_S ((*mainCat)) << "ChecklistGuidePage::addCheckbox";
+
+  QCheckBox *checkBox = new QCheckBox (label);
+  checkBox->setChecked (checked);
+  m_layout->addWidget (checkBox, m_row++, 0, 1, 2, Qt::AlignTop);
+
+  return checkBox;
 }
 
 QRadioButton *ChecklistGuidePage::addLabelAndRadioButton (const QString &label,

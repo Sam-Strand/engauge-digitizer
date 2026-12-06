@@ -39,6 +39,9 @@ class ChecklistGuideWizard : public QWizard
   /// Template html comprising the checklist for display
   QString templateHtml (CoordSystemIndex coordSystemIndex) const;
 
+  /// Whether the wizard should be shown again on the next import
+  bool showOnImport () const;
+
  private:
   ChecklistGuideWizard();
 

@@ -9,6 +9,8 @@
 
 #include "ChecklistGuidePage.h"
 
+class QCheckBox;
+
 /// This class sets up the introduction page
 class ChecklistGuidePageIntro : public ChecklistGuidePage
 {
@@ -18,6 +20,11 @@ class ChecklistGuidePageIntro : public ChecklistGuidePage
   /// Single constructor
   ChecklistGuidePageIntro ();
 
+  /// Whether the wizard should be shown again on the next import
+  bool showOnImport () const;
+
+ private:
+  QCheckBox *m_chkShowOnImport;
 };
 
 #endif // CHECKLIST_GUIDE_PAGE_INTRO_H

@@ -10,6 +10,7 @@
 #include <QWizardPage>
 
 class ChecklistLineEdit;
+class QCheckBox;
 class QGridLayout;
 class QRadioButton;
 class QString;
@@ -24,6 +25,10 @@ class ChecklistGuidePage : public QWizardPage
 
   /// Insert html for display
   void addHtml (const QString &html);
+
+  /// Insert checkbox
+  QCheckBox *addCheckbox (const QString &label,
+                          bool checked);
 
   /// Insert radio button and corresponding label
   QRadioButton *addLabelAndRadioButton (const QString &label,
