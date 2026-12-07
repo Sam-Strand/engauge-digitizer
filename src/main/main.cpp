@@ -5,6 +5,7 @@
  ******************************************************************************************************/
 
 #include "ColorFilterMode.h"
+#include "ApiProcessor.h"
 #include "Compatibility.h"
 #include "FittingCurveCoefficients.h"
 #include "ImportImageExtensions.h"
@@ -38,6 +39,8 @@ const QString CMD_RESET ("reset");
 const QString CMD_STYLE ("style"); // Qt handles this
 const QString CMD_STYLES ("styles"); // Not to be confused with -style option that qt handles
 const QString CMD_UPGRADE ("upgrade");
+const QString CMD_API ("api");
+const QString CMD_API_OUT ("apiout");
 const QString DASH ("-");
 const QString DASH_DEBUG ("-" + CMD_DEBUG);
 const QString DASH_DROP_REGRESSION ("-" + CMD_DROP_REGRESSION);
@@ -52,6 +55,8 @@ const QString DASH_RESET ("-" + CMD_RESET);
 const QString DASH_STYLE ("-" + CMD_STYLE);
 const QString DASH_STYLES ("-" + CMD_STYLES);
 const QString DASH_UPGRADE ("-" + CMD_UPGRADE);
+const QString DASH_API ("-" + CMD_API);
+const QString DASH_API_OUT ("-" + CMD_API_OUT);
 const QString ENGAUGE_LOG_FILE (".engauge.log");
 
 // Prototypes
@@ -73,7 +78,9 @@ void parseCmdLine (int argc,
                    QString &extractImageOnlyExtension,
                    bool &isUpgrade,
                    QStringList &loadStartupFiles,
-                   QStringList &commandLineWithoutLoadStartupFiles);
+                   QStringList &commandLineWithoutLoadStartupFiles,
+                   QString &apiRequestFile,
+                   QString &apiResponseFile);
 void sanityCheckLoadStartupFiles (bool isRepeatingFlag,
                                   const QString &dashForRepeatingFlag,
                                   const QString &errorReportFile,
@@ -148,7 +155,7 @@ int main(int argc, char *argv[])
 
   // Command line
   bool isDebug, isDropRegression, isReset, isGnuplot, isErrorReportRegressionTest, isExportOnly, isExtractImageOnly, isUpgrade;
-  QString errorReportFile, extractImageOnlyExtension, fileCmdScriptFile;
+  QString errorReportFile, extractImageOnlyExtension, fileCmdScriptFile, apiRequestFile, apiResponseFile;
   QStringList loadStartupFiles, commandLineWithoutLoadStartupFiles;
   parseCmdLine (argc,
                 argv,
@@ -164,7 +171,9 @@ int main(int argc, char *argv[])
                 extractImageOnlyExtension,
                 isUpgrade,
                 loadStartupFiles,
-                commandLineWithoutLoadStartupFiles);
+                commandLineWithoutLoadStartupFiles,
+                apiRequestFile,
+                apiResponseFile);
 
   // Logging
   initializeLogging ("engauge",
@@ -191,8 +200,15 @@ int main(int argc, char *argv[])
                   commandLineWithoutLoadStartupFiles);
     w.show();
 
-    // Event loop
-    rtn = app.exec();
+    if (!apiRequestFile.isEmpty ()) {
+      // Headless JSON API mode: drive the document and exit
+      w.enableApiMode ();
+      ApiProcessor processor (w);
+      rtn = processor.run (apiRequestFile, apiResponseFile);
+    } else {
+      // Event loop
+      rtn = app.exec();
+    }
   }
 
   return rtn;
@@ -212,7 +228,9 @@ void parseCmdLine (int argc,
                    QString &extractImageOnlyExtension,
                    bool &isUpgrade,
                    QStringList &loadStartupFiles,
-                   QStringList &commandLineWithoutLoadStartupFiles)
+                   QStringList &commandLineWithoutLoadStartupFiles,
+                   QString &apiRequestFile,
+                   QString &apiResponseFile)
 {
   bool showUsage = false;
 
@@ -222,6 +240,8 @@ void parseCmdLine (int argc,
   bool nextIsErrorReportFile = false;
   bool nextIsExtractImageOnly = false;
   bool nextIsFileCmdScript = false;
+  bool nextIsApiRequest = false;
+  bool nextIsApiOut = false;
 
   // Defaults
   isDebug = false;
@@ -235,6 +255,8 @@ void parseCmdLine (int argc,
   isExtractImageOnly = false;
   extractImageOnlyExtension = "";
   isUpgrade = false;
+  apiRequestFile = "";
+  apiResponseFile = "";
 
   for (int i = 1; i < argc; i++) {
 
@@ -258,6 +280,15 @@ void parseCmdLine (int argc,
                         QObject::tr ("is not a valid file name"));
       fileCmdScriptFile = argv [i];
       nextIsFileCmdScript = false;
+    } else if (nextIsApiRequest) {
+      sanityCheckValue (checkFileExists (argv [i]),
+                        argv [i],
+                        QObject::tr ("is not a valid file name"));
+      apiRequestFile = QFileInfo (argv [i]).absoluteFilePath ();
+      nextIsApiRequest = false;
+    } else if (nextIsApiOut) {
+      apiResponseFile = QFileInfo (argv [i]).absoluteFilePath ();
+      nextIsApiOut = false;
     } else if (strcmp (argv [i], DASH_DEBUG.toLatin1().data()) == 0) {
       isDebug = true;
     } else if (strcmp (argv [i], DASH_DROP_REGRESSION.toLatin1().data()) == 0) {
@@ -286,6 +317,10 @@ void parseCmdLine (int argc,
       showStylesAndQuit ();
     } else if (strcmp (argv [i], DASH_UPGRADE.toLatin1().data()) == 0) {
       isUpgrade = true;
+    } else if (strcmp (argv [i], DASH_API.toLatin1().data()) == 0) {
+      nextIsApiRequest = true;
+    } else if (strcmp (argv [i], DASH_API_OUT.toLatin1().data()) == 0) {
+      nextIsApiOut = true;
     } else if (strncmp (argv [i], DASH.toLatin1().data(), 1) == 0) {
       showUsage = true; // User entered an unrecognized token
     } else {
@@ -320,7 +355,8 @@ void parseCmdLine (int argc,
                                loadStartupFiles);
 
   // Usage
-  if (showUsage || nextIsErrorReportFile || nextIsExtractImageOnly || nextIsFileCmdScript) {
+  if (showUsage || nextIsErrorReportFile || nextIsExtractImageOnly || nextIsFileCmdScript ||
+      nextIsApiRequest || nextIsApiOut) {
 
     showUsageAndQuit ();
 

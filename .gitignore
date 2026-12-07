@@ -36,3 +36,6 @@ stage
 transifex_downloads
 bin/engauge.ilk
 build/
+# Python
+__pycache__/
+*.pyc

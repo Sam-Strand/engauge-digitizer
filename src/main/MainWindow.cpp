@@ -183,6 +183,7 @@ MainWindow::MainWindow(const QString &errorReportFile,
   m_isExtractImageOnly (isExtractImageOnly),
   m_extractImageOnlyExtension (extractImageOnlyExtension),
   m_showChecklistGuideOnImport (true),
+  m_isApiMode (false),
   m_timerChecklistGuideWizard (nullptr)
 {
   LOG4CPP_INFO_S ((*mainCat)) << "MainWindow::MainWindow"
@@ -349,6 +350,13 @@ void MainWindow::cmdFileExport(const QString &fileName)
   ExportToFile exportStrategy;
   fileExport(fileName,
              exportStrategy);
+}
+
+void MainWindow::enableApiMode()
+{
+  LOG4CPP_INFO_S ((*mainCat)) << "MainWindow::enableApiMode";
+
+  m_isApiMode = true;
 }
 
 void MainWindow::cmdFileImport(const QString &fileName)
@@ -673,9 +681,11 @@ void MainWindow::fileImport (const QString &fileName,
                           "alphabets, which does not work in the Windows command line");
     }
 #endif
-    QMessageBox::warning (this,
-                          engaugeWindowTitle(),
-                          msg);
+    if (!m_isApiMode) {
+      QMessageBox::warning (this,
+                            engaugeWindowTitle(),
+                            msg);
+    }
 
     // Reset
     m_originalFile = originalFileOld;
@@ -1224,7 +1234,8 @@ bool MainWindow::loadImageNewDocument (const QString &fileName,
   if (accepted) {
 
     // Show the wizard if user selected it and we are not running a script
-    if (m_showChecklistGuideOnImport &&
+    if (!m_isApiMode &&
+        m_showChecklistGuideOnImport &&
         (m_fileCmdScript == nullptr)) {
 
       // Since we are in handler routine, and handlers are expected to return quickly, we use a timer to show the slow ChecklistGuideWizard

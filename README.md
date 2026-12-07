@@ -55,6 +55,17 @@ packaging, automation and the export/workflow experience.
 - **Help → Checklist Guide Wizard** now opens the wizard manually at any time.
 - Fixed a crash when opening the wizard without a document loaded.
 
+### Automation API (headless / LLM pipelines)
+
+- New headless `-api` mode: `engauge -api request.json -apiout response.json` imports an
+  image, sets axis points, creates curve(s), runs automatic point detection (Segment Fill)
+  with a color filter, and exports to CSV/TSV/XLSX — all without a visible window
+  (`QT_QPA_PLATFORM=offscreen`).
+- The request/response are plain JSON (see `tools/autodigitize/README.md`), so a Python
+  script or an LLM can drive the whole digitization loop and iterate on filters.
+- `tools/autodigitize/` ships a reference pipeline: heuristic plot-frame/color detection,
+  optional ollama vision-model integration, batch processing, and per-curve point reports.
+
 ### Localization
 
 - Updated Russian translation (`translations/engauge_ru.ts`), including the new export and wizard labels.

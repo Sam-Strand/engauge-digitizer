@@ -83,6 +83,7 @@ MOC_DIR = src/.moc
 RCC_DIR = src/.rcc
 
 HEADERS  += \
+    src/Api/ApiProcessor.h \
     src/Background/BackgroundImage.h \
     src/Background/BackgroundStateAbstractBase.h \
     src/Background/BackgroundStateContext.h \
@@ -553,6 +554,7 @@ HEADERS  += \
     src/util/ZValues.h
 
 SOURCES += \
+    src/Api/ApiProcessor.cpp \
     src/Background/BackgroundImage.cpp \
     src/Background/BackgroundStateAbstractBase.cpp \
     src/Background/BackgroundStateContext.cpp \
@@ -1079,6 +1081,7 @@ cygport {
 }
 
 INCLUDEPATH += src \
+               src/Api \
                src/Background \
                src/Callback \
                src/Centipede \

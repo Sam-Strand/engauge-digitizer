@@ -158,6 +158,9 @@ public:
   /// Open file. This is called from a file script command
   void cmdFileOpen(const QString &fileName);
 
+  /// Enable headless API mode (suppresses the Checklist Guide Wizard and blocking dialogs during import).
+  void enableApiMode();
+
   /// Accessor for commands to process the Document.
   CmdMediator *cmdMediator();
 
@@ -754,6 +757,9 @@ private:
 
   // Whether the Checklist Guide Wizard should be shown on the next import
   bool m_showChecklistGuideOnImport;
+
+  // True when running the headless JSON API (no blocking dialogs, no wizard)
+  bool m_isApiMode;
 
   // Timer for delayed execution of ChecklistGuideWizard after call to import handler
   QTimer *m_timerChecklistGuideWizard;
