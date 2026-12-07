@@ -1,3 +1,10 @@
+> ## ⚠️ ЭКСПЕРИМЕНТ — НЕ РАБОТАЕТ / EXPERIMENT — DOES NOT WORK
+>
+> Ветка `experiment/ai-does-not-work`. Автоматическая дигитизация (JSON API `-api`,
+> LLM-guided, магнитный трейсер) на реальных номограммах с сеткой работает **нестабильно
+> и не готова к использованию**. Эти изменения **не входят в `master`**. Подробности и
+> причины — в [AI_DOES_NOT_WORK.md](AI_DOES_NOT_WORK.md).
+
 # Engauge Digitizer
 
 > Converts an image of a graph or map into numbers — digitized data points that can be exported.
