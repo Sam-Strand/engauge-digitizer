@@ -17,16 +17,21 @@ class MainWindow;
 /// {
 ///   "image": "/abs/path.png",
 ///   "axesRequired": 3,
+///   "frame": [left, top, right, bottom],           // optional plot frame, for removeNearEdges
+///   "removeNearEdges": 6,                          // optional default: drop points near the frame
 ///   "axes": [ {"screen":[x,y], "graph":[gx,gy], "isXOnly":false}, ... ],
 ///   "curves": [
 ///     { "name":"curve1", "kind":"line",
-///       "color":[r,g,b],                                  // optional automatic filter
+///       "color":[r,g,b],                           // optional automatic filter
 ///       "filter":{"mode":"intensity|hue|foreground|saturation|value","low":0.0,"high":0.5},
-///       "pointSeparation":25.0 }
+///       "pointSeparation":25.0,
+///       "removeNearEdges":6.0,                     // per-curve override
+///       "addPointsScreen":[[x,y], ...],            // manual points to bridge/repair a line
+///       "includePoints":true }                     // echo final screen points in the response
 ///   ],
-///   "export": "/abs/path/out.csv|tsv|xlsx",
-///   "includeImage": false,
-///   "includePoints": true
+///   "export": "/abs/path/out.xlsx",
+///   "saveDig": "/abs/path/out.dig",                // save the Engauge document
+///   "includeImage": false
 /// }
 class ApiProcessor
 {

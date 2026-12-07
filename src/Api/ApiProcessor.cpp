@@ -166,6 +166,16 @@ int ApiProcessor::run (const QString &requestFile,
   response["imageWidth"] = image.width ();
   response["imageHeight"] = image.height ();
 
+  // Optional plot frame [left, top, right, bottom] used to strip axis-following points
+  QJsonArray frameArray = req.value ("frame").toArray ();
+  int frameLeft = -1, frameTop = -1, frameRight = -1, frameBottom = -1;
+  if (frameArray.size () >= 4) {
+    frameLeft = frameArray.at (0).toInt ();
+    frameTop = frameArray.at (1).toInt ();
+    frameRight = frameArray.at (2).toInt ();
+    frameBottom = frameArray.at (3).toInt ();
+  }
+
   // ---- 2. Axis points ----
   int axesRequired = req.value ("axesRequired").toInt (3);
   DocumentAxesPointsRequired required = DOCUMENT_AXES_POINTS_REQUIRED_3;
@@ -319,6 +329,53 @@ int ApiProcessor::run (const QString &requestFile,
         QList<QPoint> points = segmentFactory.fillPoints (modelSegments, segments);
         segmentFactory.clearSegments (segments);
 
+        // Strip points that lie on the plot frame / axis lines. In monochrome charts
+        // the segment fill often follows the axis instead of the curve; this removes
+        // those artefact points. The frame comes from the request (detected upstream).
+        double removeNearEdges = curve.value ("removeNearEdges").toDouble (0.0);
+        if (removeNearEdges <= 0.0) {
+          removeNearEdges = req.value ("removeNearEdges").toDouble (0.0);
+        }
+        if (removeNearEdges > 0.0) {
+          const int l = (frameLeft >= 0 ? frameLeft : 0);
+          const int t = (frameTop >= 0 ? frameTop : 0);
+          const int r = (frameRight >= 0 ? frameRight : original.width () - 1);
+          const int b = (frameBottom >= 0 ? frameBottom : original.height () - 1);
+          QList<QPoint> kept;
+          for (int p = 0; p < points.size (); p++) {
+            const QPoint &pt = points.at (p);
+            bool nearEdge = (qAbs (pt.x () - l) <= removeNearEdges) ||
+                            (qAbs (pt.y () - t) <= removeNearEdges) ||
+                            (qAbs (pt.x () - r) <= removeNearEdges) ||
+                            (qAbs (pt.y () - b) <= removeNearEdges);
+            if (!nearEdge) {
+              kept << pt;
+            }
+          }
+          points = kept;
+        }
+
+        // Manual points (screen pixels) supplied by an LLM/verifier to repair a line
+        QJsonArray manualPoints = curve.value ("addPointsScreen").toArray ();
+        for (int m = 0; m < manualPoints.size (); m++) {
+          QJsonArray xy = manualPoints.at (m).toArray ();
+          if (xy.size () >= 2) {
+            points << QPoint (qRound (xy.at (0).toDouble ()), qRound (xy.at (1).toDouble ()));
+          }
+        }
+
+        if ((curve.value ("includePoints").toBool (false) ||
+             req.value ("includePoints").toBool (false)) && !points.isEmpty ()) {
+          QJsonArray ps;
+          for (int p = 0; p < points.size (); p++) {
+            QJsonArray xy;
+            xy.append (points.at (p).x ());
+            xy.append (points.at (p).y ());
+            ps.append (xy);
+          }
+          curveResponse["pointsScreen"] = ps;
+        }
+
         if (!points.isEmpty ()) {
           QList<double> ordinals;
           for (int p = 0; p < points.size (); p++) {
@@ -348,6 +405,18 @@ int ApiProcessor::run (const QString &requestFile,
     QDir ().mkpath (QFileInfo (exportPath).absolutePath ());
     m_mainWindow.cmdFileExport (exportPath);
     response["exported"] = exportPath;
+  }
+
+  // ---- 5b. Save the Engauge document (.dig) ----
+  QString saveDig = req.value ("saveDig").toString ();
+  if (!saveDig.isEmpty ()) {
+    saveDig = QFileInfo (saveDig).absoluteFilePath ();
+    QDir ().mkpath (QFileInfo (saveDig).absolutePath ());
+    if (m_mainWindow.cmdFileSaveDig (saveDig)) {
+      response["dig"] = saveDig;
+    } else {
+      errors.append (QString ("Failed to save .dig file: %1").arg (saveDig));
+    }
   }
 
   // ---- 6. Optional outputs ----

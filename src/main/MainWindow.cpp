@@ -359,6 +359,17 @@ void MainWindow::enableApiMode()
   m_isApiMode = true;
 }
 
+bool MainWindow::cmdFileSaveDig(const QString &fileName)
+{
+  LOG4CPP_INFO_S ((*mainCat)) << "MainWindow::cmdFileSaveDig";
+
+  if (m_cmdMediator == nullptr) {
+    return false;
+  }
+
+  return saveDocumentFile (fileName);
+}
+
 void MainWindow::cmdFileImport(const QString &fileName)
 {
   LOG4CPP_INFO_S ((*mainCat)) << "MainWindow::cmdFileImport";
@@ -1452,12 +1463,14 @@ bool MainWindow::saveDocumentFile (const QString &fileName)
 
   QFile file(fileName);
   if (!file.open(QFile::WriteOnly)) {
-    QMessageBox::warning (this,
-                          engaugeWindowTitle(),
-                          QString ("%1 %2: \n%3.")
-                          .arg(tr ("Cannot write file"))
-                          .arg(fileName)
-                          .arg(file.errorString()));
+    if (!m_isApiMode) {
+      QMessageBox::warning (this,
+                            engaugeWindowTitle(),
+                            QString ("%1 %2: \n%3.")
+                            .arg(tr ("Cannot write file"))
+                            .arg(fileName)
+                            .arg(file.errorString()));
+    }
     return false;
   }
 

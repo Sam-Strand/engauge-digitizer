@@ -1,29 +1,27 @@
 #!/usr/bin/env python3
-"""End-to-end auto-digitization pipeline: image(s) -> Engauge JSON API -> CSV/XLSX.
+"""End-to-end auto-digitization pipeline: images -> Engauge JSON API -> .dig + .xlsx.
 
-For every image it:
-  1. detects the plot frame and (optionally) asks an ollama vision model for the
-     axis value ranges and curve colors,
-  2. builds an Engauge `-api` request (axes + curves + automatic segment fill),
-  3. runs Engauge headlessly and reports how many points were digitized per curve,
-  4. writes the exported data next to the input (or into --out).
+Design notes
+------------
+* Primary artefacts are the Engauge document (`.dig`) and the data (`.xlsx`).
+  They are written into two sub-folders:  <out>/dig/  and  <out>/xlsx/.
+* Many charts are monochrome: the segment-fill often follows the plot frame/axis
+  instead of the curve.  We therefore pass the detected `frame` and a
+  `removeNearEdges` margin so those axis-following points are dropped.
+* Optional LLM verification: after digitizing we render the points over the image
+  and ask an ollama vision model whether they follow the data line or wander onto
+  an axis.  If so, the margin is increased / points are added and the image is
+  re-digitized (a bounded loop).
 
 Usage
 -----
-    # explicit axis ranges, automatic colors
+    # .dig + .xlsx for every image in a folder (explicit axis ranges)
     python3 pipeline.py --engauge ../../bin/Engauge --input graphs/ \
-        --axes "0,10,0,9" --format xlsx
+        --axes "0,10,0,9" --out results/
 
-    # let a local vision model read the ranges from the image
+    # let a local vision model read the ranges AND verify/fix the result
     python3 pipeline.py --engauge ../../bin/Engauge --input graphs/ \
-        --ollama qwen2.5vl:7b
-
-Notes
------
-* `--axes` is `x_min,x_max,y_min,y_max` in *graph* units.  Screen (pixel) positions
-  of the axis points are detected from the image frame.
-* The heuristic detector works best on clean line charts with a visible frame.
-  Use `--ollama` (or pass `--axes`) for harder images and iterate on the filter.
+        --ollama qwen2.5vl:7b --verify --out results/
 """
 
 from __future__ import annotations
@@ -38,10 +36,12 @@ import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
 from detect import find_plot_box, sample_colors
-from engauge_api import EngaugeApiError, run_api
+from engauge_api import run_api
 
 DEFAULT_RANGES = (0.0, 1.0, 0.0, 1.0)
 
+
+# --------------------------------------------------------------------------- helpers
 
 def _collect_images(input_path: str, pattern: str) -> List[str]:
     if os.path.isdir(input_path):
@@ -60,32 +60,33 @@ def _parse_ranges(text: Optional[str]) -> Tuple[float, float, float, float]:
     return tuple(float(p) for p in parts)  # type: ignore[return-value]
 
 
-def _ollama_ask(model: str,
-                host: str,
-                image_path: str) -> Optional[Dict[str, Any]]:
-    """Ask a vision model for axis ranges and curve colors. Returns dict or None."""
-    try:
-        with open(image_path, "rb") as fh:
-            b64 = base64.b64encode(fh.read()).decode("ascii")
-    except OSError:
-        return None
+def _dedupe_colors(colors: List[List[int]], tol: int = 32) -> List[List[int]]:
+    """Drop duplicate / near-duplicate colors (LLMs often repeat the same black)."""
+    out: List[List[int]] = []
+    for c in colors:
+        if not isinstance(c, list) or len(c) != 3:
+            continue
+        if all(sum((a - b) ** 2 for a, b in zip(c, o)) > tol * tol for o in out):
+            out.append(c)
+    return out
 
-    prompt = (
-        "You are analysing a chart image to digitize it. "
-        "Reply with STRICT JSON only, no prose, using this schema: "
-        '{"x_min":<number>,"x_max":<number>,"y_min":<number>,"y_max":<number>,'
-        '"curves":[{"name":"<label>","color":[R,G,B]}]}. '
-        "x_min/x_max/y_min/y_max are the numeric values at the plot frame edges. "
-        "curves lists each distinct data series with its approximate RGB color. "
-        "If a value is unknown use null."
-    )
+
+# --------------------------------------------------------------------------- ollama
+
+def _ollama_chat(model: str, host: str, prompt: str,
+                 image_path: Optional[str]) -> Optional[Dict[str, Any]]:
+    images = []
+    if image_path:
+        try:
+            with open(image_path, "rb") as fh:
+                images = [base64.b64encode(fh.read()).decode("ascii")]
+        except OSError:
+            images = []
 
     payload = {
         "model": model,
         "stream": False,
-        "messages": [
-            {"role": "user", "content": prompt, "images": [b64]},
-        ],
+        "messages": [{"role": "user", "content": prompt, "images": images}],
     }
     req = urllib.request.Request(
         host.rstrip("/") + "/api/chat",
@@ -93,15 +94,14 @@ def _ollama_ask(model: str,
         headers={"Content-Type": "application/json"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=180) as resp:
+        with urllib.request.urlopen(req, timeout=240) as resp:
             body = json.load(resp)
-    except Exception as exc:  # noqa: BLE001 - network/model errors are non-fatal
+    except Exception as exc:  # noqa: BLE001
         print(f"    [ollama] request failed: {exc}", file=sys.stderr)
         return None
 
     text = (body.get("message") or {}).get("content", "")
-    start = text.find("{")
-    end = text.rfind("}")
+    start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < 0:
         return None
     try:
@@ -110,12 +110,62 @@ def _ollama_ask(model: str,
         return None
 
 
-def _build_request(image_path: str,
-                   box: Tuple[int, int, int, int],
-                   ranges: Tuple[float, float, float, float],
-                   colors: List[List[int]],
-                   out_path: str,
-                   point_separation: float) -> Dict[str, Any]:
+def ollama_ranges_and_colors(model: str, host: str, image_path: str) -> Optional[Dict[str, Any]]:
+    prompt = (
+        "Analyse this chart image for digitization. Reply with STRICT JSON only: "
+        '{"x_min":<num>,"x_max":<num>,"y_min":<num>,"y_max":<num>,'
+        '"curves":[{"name":"<label>","color":[R,G,B]}]}. '
+        "x_min/x_max/y_min/y_max are the numeric values at the plot frame edges. "
+        "List each distinct data series once (do not repeat the same color). "
+        "Use null when unknown."
+    )
+    return _ollama_chat(model, host, prompt, image_path)
+
+
+# --------------------------------------------------------------------------- rendering
+
+def render_overlay(image_path: str, points: List[List[int]], out_path: str) -> bool:
+    """Draw digitized points (green circles) over the original image for LLM review."""
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        return False
+    try:
+        img = Image.open(image_path).convert("RGB")
+    except OSError:
+        return False
+    draw = ImageDraw.Draw(img)
+    for xy in points:
+        x, y = int(xy[0]), int(xy[1])
+        draw.ellipse([x - 4, y - 4, x + 4, y + 4], outline=(0, 220, 0), width=2)
+    img.save(out_path)
+    return True
+
+
+def ollama_verify(model: str, host: str, overlay_path: str) -> Optional[Dict[str, Any]]:
+    prompt = (
+        "Green circles mark points that were automatically digitized from the data line. "
+        "Check whether the green points follow the data curve, or whether some of them run "
+        "along the plot frame / axes (a common error). Reply with STRICT JSON only: "
+        '{"follows_axis": <true|false>, "correct": <true|false>, '
+        '"add_points_screen": [[x,y], ...]}. '
+        "add_points_screen: pixel coordinates of missing points that should be added to "
+        "bridge/lengthen the line (empty if none)."
+    )
+    return _ollama_chat(model, host, prompt, overlay_path)
+
+
+# --------------------------------------------------------------------------- request
+
+def build_request(image_path: str,
+                  box: Tuple[int, int, int, int],
+                  ranges: Tuple[float, float, float, float],
+                  colors: List[List[int]],
+                  dig_path: str,
+                  xlsx_path: str,
+                  point_separation: float,
+                  remove_near_edges: float,
+                  extra_points: List[List[int]]) -> Dict[str, Any]:
     left, top, right, bottom = box
     x_min, x_max, y_min, y_max = ranges
 
@@ -127,18 +177,57 @@ def _build_request(image_path: str,
 
     curves = []
     for i, color in enumerate(colors):
-        curve = {"name": f"curve{i + 1}", "kind": "line", "color": color}
+        curve: Dict[str, Any] = {
+            "name": f"curve{i + 1}",
+            "kind": "line",
+            "color": color,
+            "includePoints": True,
+        }
         if point_separation > 0:
             curve["pointSeparation"] = point_separation
+        if extra_points:
+            curve["addPointsScreen"] = extra_points
         curves.append(curve)
 
     return {
         "image": os.path.abspath(image_path),
         "axesRequired": 3,
+        "frame": [left, top, right, bottom],
+        "removeNearEdges": remove_near_edges,
         "axes": axes,
         "curves": curves,
-        "export": os.path.abspath(out_path),
+        "export": os.path.abspath(xlsx_path),
+        "saveDig": os.path.abspath(dig_path),
     }
+
+
+# --------------------------------------------------------------------------- digitize
+
+def digitize(engauge_bin: str,
+             image_path: str,
+             box: Tuple[int, int, int, int],
+             ranges: Tuple[float, float, float, float],
+             colors: List[List[int]],
+             out_dir: str,
+             name: str,
+             point_separation: float,
+             remove_near_edges: float,
+             extra_points: List[List[int]]) -> Dict[str, Any]:
+    dig_dir = os.path.join(out_dir, "dig")
+    xlsx_dir = os.path.join(out_dir, "xlsx")
+    os.makedirs(dig_dir, exist_ok=True)
+    os.makedirs(xlsx_dir, exist_ok=True)
+
+    dig_path = os.path.join(dig_dir, f"{name}.dig")
+    xlsx_path = os.path.join(xlsx_dir, f"{name}.xlsx")
+
+    request = build_request(image_path, box, ranges, colors,
+                            dig_path, xlsx_path, point_separation,
+                            remove_near_edges, extra_points)
+    resp = run_api(engauge_bin, request)
+    resp["_dig"] = dig_path
+    resp["_xlsx"] = xlsx_path
+    return resp
 
 
 def process_image(engauge_bin: str,
@@ -147,19 +236,21 @@ def process_image(engauge_bin: str,
                   ranges: Optional[Tuple[float, float, float, float]],
                   ollama_model: Optional[str],
                   ollama_host: str,
-                  fmt: str,
+                  verify: bool,
                   max_curves: int,
-                  point_separation: float) -> Dict[str, Any]:
+                  point_separation: float,
+                  edge_strip: float) -> Dict[str, Any]:
     name = os.path.splitext(os.path.basename(image_path))[0]
     print(f"[{name}] detecting plot frame ...")
     box = find_plot_box(image_path)
     print(f"    box={box}")
 
     effective_ranges = ranges or DEFAULT_RANGES
+    colors: List[List[int]] = []
 
     if ollama_model:
         print(f"    asking {ollama_model} for ranges/colors ...")
-        answer = _ollama_ask(ollama_model, ollama_host, image_path)
+        answer = ollama_ranges_and_colors(ollama_model, ollama_host, image_path)
         if answer:
             try:
                 if all(answer.get(k) is not None for k in ("x_min", "x_max", "y_min", "y_max")):
@@ -167,65 +258,85 @@ def process_image(engauge_bin: str,
                                         float(answer["y_min"]), float(answer["y_max"]))
             except (TypeError, ValueError):
                 pass
-            llm_colors = [c.get("color") for c in answer.get("curves", [])
-                          if isinstance(c, dict) and isinstance(c.get("color"), list)]
-            detected = [c for c in llm_colors if len(c) == 3]
-            if detected:
-                print(f"    llm ranges={effective_ranges} colors={detected}")
-                return _run(engauge_bin, image_path, box, effective_ranges, detected,
-                            out_dir, name, fmt, point_separation)
+            colors = _dedupe_colors([c.get("color") for c in answer.get("curves", [])
+                                     if isinstance(c, dict) and isinstance(c.get("color"), list)])
 
-    print(f"    sampling colors ...")
-    colors = sample_colors(image_path, box, max_colors=max_curves)
     if not colors:
-        # Fall back to a single black curve (dark-line charts)
-        colors = [[0, 0, 0]]
+        print("    sampling colors ...")
+        colors = _dedupe_colors(sample_colors(image_path, box, max_colors=max_curves))
+    if not colors:
+        colors = [[0, 0, 0]]  # monochrome fallback
+
     print(f"    ranges={effective_ranges} colors={colors}")
-    return _run(engauge_bin, image_path, box, effective_ranges, colors,
-                out_dir, name, fmt, point_separation)
 
+    strip = edge_strip
+    extra_points: List[List[int]] = []
+    attempts = 1 + (2 if (verify and ollama_model) else 0)
+    resp: Dict[str, Any] = {}
 
-def _run(engauge_bin: str,
-         image_path: str,
-         box: Tuple[int, int, int, int],
-         ranges: Tuple[float, float, float, float],
-         colors: List[List[int]],
-         out_dir: str,
-         name: str,
-         fmt: str,
-         point_separation: float) -> Dict[str, Any]:
-    os.makedirs(out_dir, exist_ok=True)
-    out_path = os.path.join(out_dir, f"{name}.{fmt}")
+    for attempt in range(attempts):
+        print(f"    digitizing (attempt {attempt + 1}/{attempts}, strip={strip:.0f}px) ...")
+        resp = digitize(engauge_bin, image_path, box, effective_ranges, colors,
+                        out_dir, name, point_separation, strip, extra_points)
 
-    request = _build_request(image_path, box, ranges, colors, out_path, point_separation)
-    try:
-        response = run_api(engauge_bin, request)
-    except EngaugeApiError as exc:
-        print(f"    ERROR: {exc}", file=sys.stderr)
-        return {"image": image_path, "ok": False, "error": str(exc)}
+        for curve in resp.get("curves", []):
+            print(f"      {curve.get('name')}: {curve.get('points')} points")
 
-    for curve in response.get("curves", []):
-        print(f"    {curve.get('name')}: {curve.get('points')} points "
-              f"(mode={curve.get('mode')})")
+        if attempt == attempts - 1 or not resp.get("ok"):
+            break
 
-    response["_image"] = image_path
-    response["_output"] = out_path
-    return response
+        points: List[List[int]] = []
+        for curve in resp.get("curves", []):
+            points.extend(curve.get("pointsScreen", []))
+        if not points:
+            break
+
+        overlay = os.path.join(out_dir, f".{name}_overlay.png")
+        if not render_overlay(image_path, points, overlay):
+            break
+
+        print(f"    verifying with {ollama_model} ...")
+        verdict = ollama_verify(ollama_model, ollama_host, overlay)
+        try:
+            os.remove(overlay)
+        except OSError:
+            pass
+
+        if not verdict:
+            break
+
+        add = verdict.get("add_points_screen") or []
+        add = [p for p in add if isinstance(p, list) and len(p) == 2]
+        if verdict.get("follows_axis"):
+            strip = max(strip * 2.0, strip + 6.0)  # widen the axis-strip and retry
+            print(f"      -> points follow the axis; retry with strip={strip:.0f}px")
+            continue
+        if add:
+            extra_points.extend(add)
+            print(f"      -> adding {len(add)} points; retry")
+            continue
+        print("      -> verification OK")
+        break
+
+    return resp
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description="Auto-digitize images with Engauge + optional LLM")
+    ap = argparse.ArgumentParser(description="Auto-digitize images into .dig + .xlsx")
     ap.add_argument("--engauge", default="./bin/Engauge", help="path to the Engauge binary")
     ap.add_argument("--input", required=True, help="image file or directory")
     ap.add_argument("--glob", default="*.png", help="glob when --input is a directory")
-    ap.add_argument("--out", default=None, help="output directory (default: alongside inputs)")
+    ap.add_argument("--out", default=None, help="output base dir (default: alongside inputs)")
     ap.add_argument("--axes", default=None, help="graph ranges 'x_min,x_max,y_min,y_max'")
-    ap.add_argument("--ollama", default=None, help="ollama vision model name, e.g. qwen2.5vl:7b")
+    ap.add_argument("--ollama", default=None, help="ollama vision model, e.g. qwen2.5vl:7b")
     ap.add_argument("--ollama-host", default="http://localhost:11434", help="ollama server URL")
-    ap.add_argument("--format", default="csv", choices=["csv", "tsv", "xlsx"], help="export format")
+    ap.add_argument("--verify", action="store_true",
+                    help="let the vision model review and fix axis-following points")
     ap.add_argument("--max-curves", type=int, default=5, help="max curve colors to detect")
     ap.add_argument("--point-separation", type=float, default=25.0,
                     help="pixel spacing of generated points (0 = Engauge default)")
+    ap.add_argument("--edge-strip", type=float, default=6.0,
+                    help="drop points within this many px of the plot frame (axis artefacts)")
     args = ap.parse_args(argv)
 
     ranges = _parse_ranges(args.axes) if args.axes else None
@@ -238,12 +349,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     for image_path in images:
         out_dir = args.out or os.path.dirname(os.path.abspath(image_path))
         results.append(process_image(args.engauge, image_path, out_dir, ranges,
-                                     args.ollama, args.ollama_host, args.format,
-                                     args.max_curves, args.point_separation))
+                                     args.ollama, args.ollama_host, args.verify,
+                                     args.max_curves, args.point_separation, args.edge_strip))
 
     ok = sum(1 for r in results if r.get("ok"))
-    total_points = sum(c.get("points", 0) for r in results for c in r.get("curves", []))
-    print(f"\nDone: {ok}/{len(results)} images, {total_points} points total")
+    total = sum(c.get("points", 0) for r in results for c in r.get("curves", []))
+    print(f"\nDone: {ok}/{len(results)} images, {total} points total")
+    print("Output: <out>/dig/*.dig  and  <out>/xlsx/*.xlsx")
     return 0 if ok == len(results) else 1
 
 

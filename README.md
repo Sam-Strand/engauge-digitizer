@@ -59,12 +59,16 @@ packaging, automation and the export/workflow experience.
 
 - New headless `-api` mode: `engauge -api request.json -apiout response.json` imports an
   image, sets axis points, creates curve(s), runs automatic point detection (Segment Fill)
-  with a color filter, and exports to CSV/TSV/XLSX — all without a visible window
-  (`QT_QPA_PLATFORM=offscreen`).
+  with a color filter, saves the `.dig` document and exports to XLSX/CSV/TSV — all without
+  a visible window (`QT_QPA_PLATFORM=offscreen`).
+- Point-correction controls for monochrome charts: `frame` + `removeNearEdges` drop points
+  that follow the plot frame/axis, and `addPointsScreen` injects manual points to bridge or
+  extend a line.
 - The request/response are plain JSON (see `tools/autodigitize/README.md`), so a Python
   script or an LLM can drive the whole digitization loop and iterate on filters.
 - `tools/autodigitize/` ships a reference pipeline: heuristic plot-frame/color detection,
-  optional ollama vision-model integration, batch processing, and per-curve point reports.
+  optional ollama vision-model integration with a verify-and-fix loop, batch processing,
+  and per-curve point reports. Primary outputs are `<out>/dig/*.dig` and `<out>/xlsx/*.xlsx`.
 
 ### Localization
 

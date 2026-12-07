@@ -152,6 +152,9 @@ public:
   /// Export file. This is called from a file script command
   void cmdFileExport(const QString &fileName);
 
+  /// Save the current document as a .dig file without dialogs (for the JSON API). Returns true on success.
+  bool cmdFileSaveDig(const QString &fileName);
+
   /// Import file. This is called from a file script command
   void cmdFileImport(const QString &fileName);
 
