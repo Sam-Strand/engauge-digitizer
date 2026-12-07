@@ -65,9 +65,10 @@ packaging, automation and the export/workflow experience.
   that follow the plot frame/axis, and `addPointsScreen` injects manual points to bridge or
   extend a line.
 - **Structure-guided mode** for dense-grid / many-monochrome-line charts (nomograms): an LLM
-  (or a small JSON) supplies the plot frame, axis ranges and a coarse polyline per line; the
-  pipeline snaps each point to the actual ink and feeds Engauge in manual mode — avoiding the
-  grid-following failure of color-based segment fill.
+  (or a small JSON) supplies the plot frame, axis ranges and one start point per line plus a
+  shared convergence point; the pipeline then **magnetically traces each line along the ink**
+  and **rejects lines whose traced path is not on ink** — so hallucinated/grid-following
+  points do not survive.
 - The request/response are plain JSON (see `tools/autodigitize/README.md`), so a Python
   script or an LLM can drive the whole digitization loop and iterate on filters.
 - `tools/autodigitize/` ships a reference pipeline: heuristic plot-frame/color detection,

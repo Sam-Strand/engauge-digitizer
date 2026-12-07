@@ -341,6 +341,7 @@ def process_image_guided(engauge_bin: str,
                          ollama_host: str,
                          point_separation: float,
                          snap_window: int,
+                         min_coverage: float,
                          frame_override: Optional[Tuple[int, int, int, int]]) -> Dict[str, Any]:
     name = os.path.splitext(os.path.basename(image_path))[0]
 
@@ -364,21 +365,28 @@ def process_image_guided(engauge_bin: str,
     dig_path = os.path.join(dig_dir, f"{name}.dig")
     xlsx_path = os.path.join(xlsx_dir, f"{name}.xlsx")
 
-    request, stats = guided.build_guided_request(
+    request, report = guided.build_guided_request(
         image_path, structure, dig_path, xlsx_path,
         point_separation=point_separation, snap_window=snap_window,
-        fallback_frame=frame_override or fallback)
+        min_coverage=min_coverage, fallback_frame=frame_override or fallback)
 
     print(f"[{name}] guided: frame={request.get('frame')} "
           f"ranges=({structure.get('x_range')},{structure.get('y_range')})")
+    kept = 0
+    for item in report:
+        status = "kept" if item.get("kept") else "dropped"
+        print(f"    {item.get('label')}: {status} "
+              f"(cov={item.get('coverage')}, pts={item.get('points')}"
+              f"{', ' + item['reason'] if item.get('reason') else ''})")
+        kept += 1 if item.get("kept") else 0
+    print(f"    -> {kept}/{len(report)} lines kept after ink validation")
+
     try:
         resp = run_api(engauge_bin, request)
     except Exception as exc:  # noqa: BLE001
         print(f"    ERROR: {exc}", file=sys.stderr)
         return {"ok": False, "error": str(exc)}
 
-    for line_name, count in stats.items():
-        print(f"    {line_name}: {count} points (manual)")
     resp["_dig"] = dig_path
     resp["_xlsx"] = xlsx_path
     return resp
@@ -406,8 +414,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="structure JSON file for --guided (frame_frac, x_range, y_range, lines)")
     ap.add_argument("--frame", default=None,
                     help="plot frame in pixels 'left,top,right,bottom' (overrides auto-detection)")
-    ap.add_argument("--snap-window", type=int, default=6,
-                    help="+/- px window used to snap guide points onto the ink")
+    ap.add_argument("--snap-window", type=int, default=5,
+                    help="+/- px window used to pull traced points onto the ink")
+    ap.add_argument("--min-coverage", type=float, default=0.5,
+                    help="min fraction of a traced line that must lie on ink (guided mode)")
     args = ap.parse_args(argv)
 
     frame_override = _parse_frame(args.frame)
@@ -424,7 +434,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             results.append(process_image_guided(args.engauge, image_path, out_dir,
                                                 args.structure, args.ollama, args.ollama_host,
                                                 args.point_separation, args.snap_window,
-                                                frame_override))
+                                                args.min_coverage, frame_override))
         else:
             results.append(process_image(args.engauge, image_path, out_dir, ranges,
                                          args.ollama, args.ollama_host, args.verify,

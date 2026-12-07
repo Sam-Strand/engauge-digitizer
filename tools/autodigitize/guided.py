@@ -1,27 +1,30 @@
 #!/usr/bin/env python3
-"""Structure-guided digitization.
+"""Structure-guided digitization with magnetic ink tracing.
 
 On charts with a dense grid and many close, monochrome lines the color-based
-Segment Fill fails: it follows the grid/text instead of the data lines.  This
-module uses a *structure* (frame, axis ranges, and a coarse polyline per line)
-that an LLM — or a human — provides, then:
+Segment Fill fails (it follows the grid/text).  Instead of trusting an LLM for
+every pixel, we ask for a *minimal structure* — the plot frame, the axis ranges,
+and 1-2 anchor points per data line (e.g. its start near the label and a shared
+convergence point).  Then we:
 
-  1. converts fractional coordinates to pixels,
-  2. snaps every point to the darkest nearby pixel (the actual ink),
-  3. densifies the polyline,
-  4. builds an Engauge request that adds those points in "manual" mode
-     (`kind:"none"` + `addPointsScreen`), so no grid-following happens.
+  1. trace each line magnetically: walk from anchor to anchor, and at every step
+     pull sideways toward the darkest nearby pixel (the actual ink);
+  2. validate: measure how much of the traced path lies on dark ink, and drop
+     lines that are not really on a curve (this rejects hallucinated lines);
+  3. densify to a chosen spacing and hand the points to Engauge in manual mode
+     (`kind:"none"` + `addPointsScreen`) — no grid-following, original image kept.
 
 Structure JSON
 --------------
     {
-      "frame_frac":  [l, t, r, b],          // plot/axis box, fractions 0..1
-      "x_range":     [x_min, x_max],
-      "y_range":     [y_min, y_max],
-      "converge_frac": [x, y],              // optional shared end point
+      "frame_frac":   [l, t, r, b],          // plot/axis box, fractions 0..1
+      "x_range":      [x_min, x_max],
+      "y_range":      [y_min, y_max],
+      "converge_frac": [x, y],               // optional shared end point
+      "min_coverage": 0.5,                   // optional per-file threshold
       "lines": [
-        {"label": "1.0", "points_frac": [[fx, fy], ...]},   // along the line
-        {"label": "0.9", "start_frac": [fx, fy]}            // uses converge_frac
+        {"label": "1.0", "start_frac": [fx, fy]},              // start -> converge
+        {"label": "0.9", "points_frac": [[fx, fy], [fx, fy]]}  // traced through anchors
       ]
     }
 """
@@ -36,20 +39,13 @@ import sys
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
-try:
-    from PIL import Image
-except ImportError:  # pragma: no cover
-    Image = None  # type: ignore
+import numpy as np
+from PIL import Image
 
 Point = Tuple[float, float]
 
 
 # --------------------------------------------------------------------------- structure
-
-def _require_pil() -> None:
-    if Image is None:
-        raise RuntimeError("Pillow is required: pip install pillow")
-
 
 def load_structure(data: Any) -> Dict[str, Any]:
     if isinstance(data, dict):
@@ -59,7 +55,7 @@ def load_structure(data: Any) -> Dict[str, Any]:
 
 
 def structure_from_llm(model: str, host: str, image_path: str) -> Optional[Dict[str, Any]]:
-    """Ask a vision model for the frame/ranges/line polylines as JSON."""
+    """Ask a vision model for the frame/ranges and 1-2 anchors per line as JSON."""
     try:
         with open(image_path, "rb") as fh:
             b64 = base64.b64encode(fh.read()).decode("ascii")
@@ -71,11 +67,12 @@ def structure_from_llm(model: str, host: str, image_path: str) -> Optional[Dict[
         '{"frame_frac":[l,t,r,b],'
         '"x_range":[xmin,xmax],"y_range":[ymin,ymax],'
         '"converge_frac":[x,y],'
-        '"lines":[{"label":"<text near the line>","points_frac":[[fx,fy],...]}]}\n'
+        '"lines":[{"label":"<text near the line>","start_frac":[fx,fy]}]}\n'
         "frame_frac = the PLOT AREA (the axis box) as fractions of image width/height (0..1). "
         "x_range/y_range = numeric labels at the box edges. "
-        "points_frac = 2-3 points ALONG each data line (fractions of width/height), "
-        "listed once per line (do not duplicate). converge_frac optional if all lines meet."
+        "start_frac = ONE point near where each data line begins (fraction of width/height); "
+        "the line is traced to converge_frac automatically. List each line once by its label. "
+        "Do NOT invent many points; just the starting point per line."
     )
     payload = {
         "model": model,
@@ -119,38 +116,72 @@ def resolve_frame_px(struct: Dict[str, Any], w: int, h: int,
     return (0, 0, w - 1, h - 1)
 
 
-def densify(points: List[Point], step: float) -> List[Point]:
-    if len(points) < 2 or step <= 0:
-        return list(points)
-    out: List[Point] = [points[0]]
-    for a, b in zip(points, points[1:]):
-        d = math.hypot(b[0] - a[0], b[1] - a[1])
-        n = max(1, int(d // step))
-        for i in range(1, n + 1):
-            t = i / n
-            out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
-    return out
+def trace_ink(gray: np.ndarray,
+              p0: Point,
+              p1: Point,
+              step: float = 3.0,
+              window: int = 5) -> List[Point]:
+    """Walk p0 -> p1, pulling toward the darkest nearby pixel at each step."""
+    h, w = gray.shape
+    cur = np.array(p0, dtype=float)
+    target = np.array(p1, dtype=float)
+    path: List[Point] = [(float(cur[0]), float(cur[1]))]
+    offs = np.arange(-window, window + 0.5, 1.0)
+
+    for _ in range(20000):
+        d = target - cur
+        length = float(np.hypot(d[0], d[1]))
+        if length <= step:
+            path.append((float(target[0]), float(target[1])))
+            break
+        dirv = d / length
+        nxt = cur + dirv * step
+        perp = np.array([-dirv[1], dirv[0]])
+        best = nxt
+        best_val = 256.0
+        for o in offs:
+            q = nxt + perp * o
+            xi, yi = int(round(q[0])), int(round(q[1]))
+            if 0 <= xi < w and 0 <= yi < h and gray[yi, xi] < best_val:
+                best_val = float(gray[yi, xi])
+                best = q
+        cur = best
+        path.append((float(cur[0]), float(cur[1])))
+    return path
 
 
-def snap_to_ink(gray, points: List[Point], window: int = 6) -> List[Tuple[int, int]]:
-    """Move each point to the darkest pixel within +/-window (prefers dark, then near)."""
-    W, H = gray.size
-    px = gray.load()
-    snapped: List[Tuple[int, int]] = []
-    for x, y in points:
+def path_coverage(gray: np.ndarray, path: List[Point], thr: int = 110) -> float:
+    if not path:
+        return 0.0
+    h, w = gray.shape
+    vals = []
+    for x, y in path:
         xi, yi = int(round(x)), int(round(y))
-        xi = min(max(xi, 0), W - 1)
-        yi = min(max(yi, 0), H - 1)
-        best = (xi, yi)
-        best_key = (px[xi, yi], 0)
-        for yy in range(max(0, yi - window), min(H, yi + window + 1)):
-            for xx in range(max(0, xi - window), min(W, xi + window + 1)):
-                key = (px[xx, yy], (xx - xi) ** 2 + (yy - yi) ** 2)
-                if key < best_key:
-                    best_key = key
-                    best = (xx, yy)
-        snapped.append(best)
-    return snapped
+        if 0 <= xi < w and 0 <= yi < h:
+            vals.append(gray[yi, xi])
+    if not vals:
+        return 0.0
+    arr = np.asarray(vals)
+    return float((arr < thr).mean())
+
+
+def decimate(path: List[Point], step: float) -> List[Point]:
+    if len(path) < 2:
+        return path
+    if step <= 0:
+        return path
+    out = [path[0]]
+    acc = 0.0
+    prev = path[0]
+    for p in path[1:]:
+        acc += math.hypot(p[0] - prev[0], p[1] - prev[1])
+        prev = p
+        if acc >= step:
+            out.append(p)
+            acc = 0.0
+    if out[-1] != path[-1]:
+        out.append(path[-1])
+    return out
 
 
 # --------------------------------------------------------------------------- request
@@ -160,18 +191,23 @@ def build_guided_request(image_path: str,
                          dig_path: str,
                          xlsx_path: str,
                          point_separation: float = 20.0,
-                         snap_window: int = 6,
-                         fallback_frame: Optional[Tuple[int, int, int, int]] = None) -> Tuple[Dict[str, Any], Dict[str, int]]:
-    _require_pil()
+                         snap_window: int = 5,
+                         min_coverage: float = 0.5,
+                         fallback_frame: Optional[Tuple[int, int, int, int]] = None) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     img = Image.open(image_path)
-    W, H = img.size
-    gray = img.convert("L")
+    w, h = img.size
+    gray = np.array(img.convert("L"))
 
-    frame = resolve_frame_px(struct, W, H, fallback_frame)
+    frame = resolve_frame_px(struct, w, h, fallback_frame)
     l, t, r, b = frame
 
     x_min, x_max = struct.get("x_range", [0, 1])
     y_min, y_max = struct.get("y_range", [0, 1])
+    if "min_coverage" in struct:
+        try:
+            min_coverage = float(struct["min_coverage"])
+        except (TypeError, ValueError):
+            pass
 
     axes = [
         {"screen": [l, b], "graph": [x_min, y_min]},
@@ -179,39 +215,53 @@ def build_guided_request(image_path: str,
         {"screen": [l, t], "graph": [x_min, y_max]},
     ]
 
-    converge_px = None
+    converge_px: Optional[Point] = None
     if isinstance(struct.get("converge_frac"), list) and len(struct["converge_frac"]) == 2:
-        cx, cy = struct["converge_frac"]
-        converge_px = (cx * W, cy * H)
+        converge_px = (float(struct["converge_frac"][0]) * w,
+                       float(struct["converge_frac"][1]) * h)
 
-    curves = []
-    stats: Dict[str, int] = {}
+    curves: List[Dict[str, Any]] = []
+    report: List[Dict[str, Any]] = []
+
     for i, line in enumerate(struct.get("lines", [])):
-        pts: List[Point] = []
+        anchors: List[Point] = []
         if isinstance(line.get("points_frac"), list) and line["points_frac"]:
-            pts = [(float(f[0]) * W, float(f[1]) * H)
-                   for f in line["points_frac"] if isinstance(f, list) and len(f) == 2]
+            anchors = [(float(p[0]) * w, float(p[1]) * h)
+                       for p in line["points_frac"] if isinstance(p, list) and len(p) == 2]
         elif isinstance(line.get("start_frac"), list) and len(line["start_frac"]) == 2 and converge_px:
-            sx, sy = line["start_frac"]
-            pts = [(sx * W, sy * H), converge_px]
+            anchors = [(float(line["start_frac"][0]) * w, float(line["start_frac"][1]) * h),
+                       converge_px]
         elif isinstance(line.get("points_px"), list) and line["points_px"]:
-            pts = [(float(p[0]), float(p[1])) for p in line["points_px"]
-                   if isinstance(p, list) and len(p) == 2]
+            anchors = [(float(p[0]), float(p[1])) for p in line["points_px"]
+                       if isinstance(p, list) and len(p) == 2]
 
-        if len(pts) < 2:
+        label = str(line.get("label") or f"line{i + 1}")
+
+        if len(anchors) < 2:
+            report.append({"label": label, "kept": False, "coverage": 0.0, "points": 0,
+                           "reason": "need start+converge or >=2 points"})
             continue
 
-        dense = densify(pts, point_separation)
-        snapped = snap_to_ink(gray, dense, snap_window)
+        # Trace through the anchors and stitch the path
+        full: List[Point] = [anchors[0]]
+        for a, bb in zip(anchors, anchors[1:]):
+            seg = trace_ink(gray, a, bb, window=snap_window)
+            full.extend(seg[1:])
 
-        name = str(line.get("label") or f"curve{i + 1}")
+        cov = path_coverage(gray, full)
+        if cov < min_coverage:
+            report.append({"label": label, "kept": False, "coverage": round(cov, 3),
+                           "points": 0, "reason": "low ink coverage (rejected)"})
+            continue
+
+        pts = decimate(full, point_separation)
         curves.append({
-            "name": name,
-            "kind": "none",                      # do NOT run segment fill
-            "addPointsScreen": [[int(x), int(y)] for x, y in snapped],
+            "name": label,
+            "kind": "none",
+            "addPointsScreen": [[int(round(x)), int(round(y))] for x, y in pts],
             "includePoints": True,
         })
-        stats[name] = len(snapped)
+        report.append({"label": label, "kept": True, "coverage": round(cov, 3), "points": len(pts)})
 
     request = {
         "image": os.path.abspath(image_path),
@@ -223,4 +273,4 @@ def build_guided_request(image_path: str,
         "export": os.path.abspath(xlsx_path),
         "saveDig": os.path.abspath(dig_path),
     }
-    return request, stats
+    return request, report
