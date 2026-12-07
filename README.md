@@ -64,11 +64,16 @@ packaging, automation and the export/workflow experience.
 - Point-correction controls for monochrome charts: `frame` + `removeNearEdges` drop points
   that follow the plot frame/axis, and `addPointsScreen` injects manual points to bridge or
   extend a line.
+- **Structure-guided mode** for dense-grid / many-monochrome-line charts (nomograms): an LLM
+  (or a small JSON) supplies the plot frame, axis ranges and a coarse polyline per line; the
+  pipeline snaps each point to the actual ink and feeds Engauge in manual mode — avoiding the
+  grid-following failure of color-based segment fill.
 - The request/response are plain JSON (see `tools/autodigitize/README.md`), so a Python
   script or an LLM can drive the whole digitization loop and iterate on filters.
 - `tools/autodigitize/` ships a reference pipeline: heuristic plot-frame/color detection,
-  optional ollama vision-model integration with a verify-and-fix loop, batch processing,
-  and per-curve point reports. Primary outputs are `<out>/dig/*.dig` and `<out>/xlsx/*.xlsx`.
+  optional ollama vision-model integration with a verify-and-fix loop, structure-guided mode,
+  batch processing, and per-curve point reports. Primary outputs are `<out>/dig/*.dig` and
+  `<out>/xlsx/*.xlsx`.
 
 ### Localization
 

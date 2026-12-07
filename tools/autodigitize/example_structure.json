@@ -1,0 +1,19 @@
+{
+  "frame_frac": [0.132, 0.030, 0.937, 0.964],
+  "x_range": [-30, 15],
+  "y_range": [0.0, 1.4],
+  "converge_frac": [0.937, 0.964],
+  "lines": [
+    {"label": "1.0", "start_frac": [0.205, 0.105]},
+    {"label": "0.9", "start_frac": [0.205, 0.147]},
+    {"label": "0.8", "start_frac": [0.205, 0.188]},
+    {"label": "0.7", "start_frac": [0.205, 0.230]},
+    {"label": "0.6", "start_frac": [0.205, 0.272]},
+    {"label": "0.5", "start_frac": [0.205, 0.335]},
+    {"label": "0.4", "start_frac": [0.205, 0.377]},
+    {"label": "0.3", "start_frac": [0.205, 0.418]},
+    {"label": "0.2", "start_frac": [0.205, 0.460]},
+    {"label": "0.1", "start_frac": [0.205, 0.501]},
+    {"label": "0.0", "start_frac": [0.205, 0.543]}
+  ]
+}

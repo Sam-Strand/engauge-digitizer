@@ -305,6 +305,8 @@ int ApiProcessor::run (const QString &requestFile,
     curveResponse["high"] = high;
 
     QString kind = curve.value ("kind").toString ("line");
+    QList<QPoint> points;
+
     if (kind != "none") {
 
       double pointSeparation = curve.value ("pointSeparation").toDouble (0.0);
@@ -326,7 +328,7 @@ int ApiProcessor::run (const QString &requestFile,
         SegmentFactory segmentFactory (scene, false);
         QList<Segment*> segments;
         segmentFactory.makeSegments (filteredImage, modelSegments, segments, false);
-        QList<QPoint> points = segmentFactory.fillPoints (modelSegments, segments);
+        points = segmentFactory.fillPoints (modelSegments, segments);
         segmentFactory.clearSegments (segments);
 
         // Strip points that lie on the plot frame / axis lines. In monochrome charts
@@ -355,42 +357,45 @@ int ApiProcessor::run (const QString &requestFile,
           points = kept;
         }
 
-        // Manual points (screen pixels) supplied by an LLM/verifier to repair a line
-        QJsonArray manualPoints = curve.value ("addPointsScreen").toArray ();
-        for (int m = 0; m < manualPoints.size (); m++) {
-          QJsonArray xy = manualPoints.at (m).toArray ();
-          if (xy.size () >= 2) {
-            points << QPoint (qRound (xy.at (0).toDouble ()), qRound (xy.at (1).toDouble ()));
-          }
-        }
-
-        if ((curve.value ("includePoints").toBool (false) ||
-             req.value ("includePoints").toBool (false)) && !points.isEmpty ()) {
-          QJsonArray ps;
-          for (int p = 0; p < points.size (); p++) {
-            QJsonArray xy;
-            xy.append (points.at (p).x ());
-            xy.append (points.at (p).y ());
-            ps.append (xy);
-          }
-          curveResponse["pointsScreen"] = ps;
-        }
-
-        if (!points.isEmpty ()) {
-          QList<double> ordinals;
-          for (int p = 0; p < points.size (); p++) {
-            ordinals << double (p);
-          }
-          cmdMediator->push (new CmdAddPointsGraph (m_mainWindow,
-                                                    document,
-                                                    name,
-                                                    points,
-                                                    ordinals));
-          QCoreApplication::processEvents ();
-        } else {
+        if (points.isEmpty ()) {
           warnings.append (QString ("Curve %1: segment fill produced no points (adjust filter)").arg (name));
         }
       }
+    }
+
+    // Manual points (screen pixels) supplied by an LLM/verifier/guide to repair a line.
+    // Applied for every curve, including kind="none" (structure-guided digitization).
+    QJsonArray manualPoints = curve.value ("addPointsScreen").toArray ();
+    for (int m = 0; m < manualPoints.size (); m++) {
+      QJsonArray xy = manualPoints.at (m).toArray ();
+      if (xy.size () >= 2) {
+        points << QPoint (qRound (xy.at (0).toDouble ()), qRound (xy.at (1).toDouble ()));
+      }
+    }
+
+    if ((curve.value ("includePoints").toBool (false) ||
+         req.value ("includePoints").toBool (false)) && !points.isEmpty ()) {
+      QJsonArray ps;
+      for (int p = 0; p < points.size (); p++) {
+        QJsonArray xy;
+        xy.append (points.at (p).x ());
+        xy.append (points.at (p).y ());
+        ps.append (xy);
+      }
+      curveResponse["pointsScreen"] = ps;
+    }
+
+    if (!points.isEmpty ()) {
+      QList<double> ordinals;
+      for (int p = 0; p < points.size (); p++) {
+        ordinals << double (p);
+      }
+      cmdMediator->push (new CmdAddPointsGraph (m_mainWindow,
+                                                document,
+                                                name,
+                                                points,
+                                                ordinals));
+      QCoreApplication::processEvents ();
     }
 
     curveResponse["points"] = document.curvesGraphsNumPoints (name);

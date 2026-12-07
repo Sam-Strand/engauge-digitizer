@@ -38,7 +38,18 @@ from typing import Any, Dict, List, Optional, Tuple
 from detect import find_plot_box, sample_colors
 from engauge_api import run_api
 
+import guided
+
 DEFAULT_RANGES = (0.0, 1.0, 0.0, 1.0)
+
+
+def _parse_frame(text: Optional[str]) -> Optional[Tuple[int, int, int, int]]:
+    if not text:
+        return None
+    parts = [p.strip() for p in text.replace(";", ",").split(",") if p.strip()]
+    if len(parts) != 4:
+        raise SystemExit("--frame must be 'left,top,right,bottom' (pixels)")
+    return tuple(int(round(float(p))) for p in parts)  # type: ignore[return-value]
 
 
 # --------------------------------------------------------------------------- helpers
@@ -239,10 +250,11 @@ def process_image(engauge_bin: str,
                   verify: bool,
                   max_curves: int,
                   point_separation: float,
-                  edge_strip: float) -> Dict[str, Any]:
+                  edge_strip: float,
+                  box_override: Optional[Tuple[int, int, int, int]] = None) -> Dict[str, Any]:
     name = os.path.splitext(os.path.basename(image_path))[0]
     print(f"[{name}] detecting plot frame ...")
-    box = find_plot_box(image_path)
+    box = box_override or find_plot_box(image_path)
     print(f"    box={box}")
 
     effective_ranges = ranges or DEFAULT_RANGES
@@ -321,6 +333,57 @@ def process_image(engauge_bin: str,
     return resp
 
 
+def process_image_guided(engauge_bin: str,
+                         image_path: str,
+                         out_dir: str,
+                         structure_source: Optional[str],
+                         ollama_model: Optional[str],
+                         ollama_host: str,
+                         point_separation: float,
+                         snap_window: int,
+                         frame_override: Optional[Tuple[int, int, int, int]]) -> Dict[str, Any]:
+    name = os.path.splitext(os.path.basename(image_path))[0]
+
+    fallback = find_plot_box(image_path)
+
+    structure = None
+    if structure_source:
+        structure = guided.load_structure(structure_source)
+    elif ollama_model:
+        print(f"[{name}] asking {ollama_model} for structure (frame/ranges/lines) ...")
+        structure = guided.structure_from_llm(ollama_model, ollama_host, image_path)
+
+    if not structure:
+        print(f"[{name}] no structure available; skipping guided mode", file=sys.stderr)
+        return {"ok": False, "error": "no structure"}
+
+    dig_dir = os.path.join(out_dir, "dig")
+    xlsx_dir = os.path.join(out_dir, "xlsx")
+    os.makedirs(dig_dir, exist_ok=True)
+    os.makedirs(xlsx_dir, exist_ok=True)
+    dig_path = os.path.join(dig_dir, f"{name}.dig")
+    xlsx_path = os.path.join(xlsx_dir, f"{name}.xlsx")
+
+    request, stats = guided.build_guided_request(
+        image_path, structure, dig_path, xlsx_path,
+        point_separation=point_separation, snap_window=snap_window,
+        fallback_frame=frame_override or fallback)
+
+    print(f"[{name}] guided: frame={request.get('frame')} "
+          f"ranges=({structure.get('x_range')},{structure.get('y_range')})")
+    try:
+        resp = run_api(engauge_bin, request)
+    except Exception as exc:  # noqa: BLE001
+        print(f"    ERROR: {exc}", file=sys.stderr)
+        return {"ok": False, "error": str(exc)}
+
+    for line_name, count in stats.items():
+        print(f"    {line_name}: {count} points (manual)")
+    resp["_dig"] = dig_path
+    resp["_xlsx"] = xlsx_path
+    return resp
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Auto-digitize images into .dig + .xlsx")
     ap.add_argument("--engauge", default="./bin/Engauge", help="path to the Engauge binary")
@@ -337,8 +400,17 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="pixel spacing of generated points (0 = Engauge default)")
     ap.add_argument("--edge-strip", type=float, default=6.0,
                     help="drop points within this many px of the plot frame (axis artefacts)")
+    ap.add_argument("--guided", action="store_true",
+                    help="structure-guided mode: LLM/structure JSON gives frame, ranges and line polylines")
+    ap.add_argument("--structure", default=None,
+                    help="structure JSON file for --guided (frame_frac, x_range, y_range, lines)")
+    ap.add_argument("--frame", default=None,
+                    help="plot frame in pixels 'left,top,right,bottom' (overrides auto-detection)")
+    ap.add_argument("--snap-window", type=int, default=6,
+                    help="+/- px window used to snap guide points onto the ink")
     args = ap.parse_args(argv)
 
+    frame_override = _parse_frame(args.frame)
     ranges = _parse_ranges(args.axes) if args.axes else None
     images = _collect_images(args.input, args.glob)
     if not images:
@@ -348,9 +420,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     results = []
     for image_path in images:
         out_dir = args.out or os.path.dirname(os.path.abspath(image_path))
-        results.append(process_image(args.engauge, image_path, out_dir, ranges,
-                                     args.ollama, args.ollama_host, args.verify,
-                                     args.max_curves, args.point_separation, args.edge_strip))
+        if args.guided:
+            results.append(process_image_guided(args.engauge, image_path, out_dir,
+                                                args.structure, args.ollama, args.ollama_host,
+                                                args.point_separation, args.snap_window,
+                                                frame_override))
+        else:
+            results.append(process_image(args.engauge, image_path, out_dir, ranges,
+                                         args.ollama, args.ollama_host, args.verify,
+                                         args.max_curves, args.point_separation,
+                                         args.edge_strip, frame_override))
 
     ok = sum(1 for r in results if r.get("ok"))
     total = sum(c.get("points", 0) for r in results for c in r.get("curves", []))
